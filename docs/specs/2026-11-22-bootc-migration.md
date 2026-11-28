@@ -329,6 +329,27 @@ login). Pending by hand: the UniFi UI's remote syslog and netconsole server addr
 UniFi's own logs are missing until then. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
 unused now.
 
+Step 3 (obs01) done 2026-11-28 (Prometheus/Alertmanager down 20:08–20:20 UTC), `tofu/lab/obs01.tf`: the last
+of the observability stack. Prometheus 3.16.0, Alertmanager 0.34.2, blackbox, snmp, graphite and unpoller as
+Quadlets (same versions as the role-installed binaries), all as nobody; the TSDB data disk `chown =
+"65534:65534"` (was 103). The config is rendered by Tofu from the role's inventory inputs (`hosts.yml`,
+proxy01's vhost lists, read with `yamldecode`) and matched the live one job for job (the empty `static` job
+is gone). Vaulted inputs are Bitwarden items: UPS targets become a file_sd file built on the VM, snmp
+(`--config.expand-environment-variables`, auth fields only) and unpoller (`UP_UNIFI_DEFAULT_*`) get env
+secrets, the Discord webhook (`webhook_url_file`) and the Proxmox SD token are files. The push checks
+config and rules with promtool and amtool before restarting. Rules live in `tofu/lab/files/prometheus/rules/`.
+Clients: Grafana's datasource, homepage widget, proxy01's Graphite stream, Proxmox's OTLP push (platform
+derives it from its new `zone` variable), and the pets VM firewalls' scrape source (DNS lookup; the
+`agentsvc_scrape_sources` variable is gone). UniFi "Lab: obs01 -> UniFi controller" and "-> UPS cards SNMP"
+now name `.210`. The lab record was applied first (targeted), so nothing cached NXDOMAIN. Verified against a
+pre-cutover snapshot: every job's up/total the same (27 guests, 6 hypervisors, 18 probes, both UPS cards,
+...), 20 days of history, Proxmox OTLP series fresh, Grafana and Graphite via proxy01, greenboot success, all
+plans no-op. Found: (1) a bind mount nested in a read-only one needs its mountpoint to exist on the host
+(crun can't create it); (2) Proxmox tests the connection when a metric server is updated, so the OTLP target
+can only move once the new Prometheus answers; (3) the Bitwarden copy had drifted from the vault for one
+item (a UPS card's module, changed after the copy): run `just vault-to-bitwarden` (it flags
+`exists-DIFFERENT`) before migrating a VM whose secrets come from the vault.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data

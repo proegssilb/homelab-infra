@@ -105,6 +105,8 @@ shaped like the old Debian platform VMs (OS `scsi1`, data `scsi2`, cloud-init sn
    address, settings made by hand in appliance UIs). Clients that switch in the same apply can look the
    name up before its record exists and cache the NXDOMAIN for the zone's negative TTL (5 min); for a
    VM many others depend on, targeted-apply its `dns_a_record_set.bootc` entry first.
+   Before step 2, run `just vault-to-bitwarden`: the VM's secrets now come from the Bitwarden copy,
+   which drifts when a vaulted value changes without a re-sync (`exists-DIFFERENT`; `--update NAME`).
 5. **Verify the app's data**, then continue with steps 5–6 above.
 
 Rollback: restore the vzdump (it has the OS disk and the data disks as they were at the stop).

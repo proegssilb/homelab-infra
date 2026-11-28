@@ -173,6 +173,9 @@ module "obs01" {
 
   run = [
     "install -d -m 0755 /var/lib/prometheus-targets",
+    # Mountpoint for the targets inside the read-only /etc/prometheus bind mount (crun
+    # can't create it there).
+    "install -d -m 0755 /etc/prometheus/targets",
     "install -d -m 0750 -o 65534 -g 65534 /var/lib/alertmanager",
     "install -d -m 0700 /etc/prometheus-sd /etc/prometheus-sd/ups",
     "install -d -m 0750 -g 65534 /etc/alertmanager/secrets",

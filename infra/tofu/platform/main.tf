@@ -20,7 +20,6 @@ locals {
 
   vms = {
     # Observability stack — Prometheus + Alertmanager + Loki + Grafana
-    obs01 = { vmid = 210, cores = 4, memory = 4096, tags = ["platform", "observability", "obs_prometheus", "observe"], node = "pxmx01", data_disks = [{ size = 60, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
 
     # Identity provider — Authentik
     authentik = { vmid = 220, cores = 2, memory = 4096, tags = ["platform", "auth_app", "observe"], node = "pxmx02", data_disks = [{ size = 20, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
