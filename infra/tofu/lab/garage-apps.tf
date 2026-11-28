@@ -23,10 +23,10 @@ module "garage_apps" {
   pool_id   = proxmox_virtual_environment_pool.ha_prod.pool_id
 
   # meta/ (sqlite: layout, buckets, keys) and data/ (object blocks). On the old VM
-  # they belonged to Debian's `garage` user; the run below hands them to the
-  # container's pinned UID (a no-op once done).
+  # they belonged to Debian's `garage` user; chown hands the disk to the container's
+  # pinned UID once (modules/bootc_vm, recorded on the disk).
   data_disks = [
-    { size = 50, datastore = "ceph-hdd-pool", mount = local.garage_data_dir, owner = "${local.garage_uid}:${local.garage_uid}" },
+    { size = 50, datastore = "ceph-hdd-pool", mount = local.garage_data_dir, chown = "${local.garage_uid}:${local.garage_uid}" },
   ]
 
   node_name       = local.common.node_name
@@ -53,7 +53,6 @@ module "garage_apps" {
 
   run = [
     "install -d -o ${local.garage_uid} -g ${local.garage_uid} -m 0750 ${local.garage_data_dir}/meta ${local.garage_data_dir}/data",
-    "find ${local.garage_data_dir}/meta ${local.garage_data_dir}/data \\( ! -user ${local.garage_uid} -o ! -group ${local.garage_uid} \\) -exec chown ${local.garage_uid}:${local.garage_uid} {} +",
   ]
 
   # Garage reads these from the environment (Podman secrets). The default bucket's key

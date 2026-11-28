@@ -22,6 +22,7 @@ locals {
     drive = "scsi${i + 2}"
     mount = d.mount
     owner = d.owner
+    chown = d.chown
     unit  = "${trimprefix(replace(d.mount, "/", "-"), "-")}.mount"
   } if d.mount != null]
 
@@ -64,8 +65,17 @@ locals {
     },
   ]
 
+  # chown: hand the whole filesystem over once, then record it on the disk itself
+  # (<mount>/.homelab-owner), so a push doesn't walk a big disk every time and an OS
+  # reinstall doesn't repeat it. -xdev: never into a filesystem mounted below it.
   mount_run = flatten([for m in local.mounts : concat(
     ["systemctl enable --now ${m.unit}"],
+    m.chown == null ? [] : [join(" ", [
+      "if [ \"$(cat ${m.mount}/.homelab-owner 2>/dev/null)\" != '${m.chown}' ]; then",
+      "find ${m.mount} -xdev -path ${m.mount}/lost+found -prune -o",
+      "\\( ! -user ${split(":", m.chown)[0]} -o ! -group ${split(":", m.chown)[1]} \\) -exec chown -h ${m.chown} {} + &&",
+      "echo '${m.chown}' > ${m.mount}/.homelab-owner; fi",
+    ])],
     m.owner == null ? [] : ["chown ${m.owner} ${m.mount}"],
   )])
 

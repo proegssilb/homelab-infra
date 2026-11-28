@@ -44,7 +44,12 @@ variable "data_disks" {
       mount            optional mount point (letters, digits, _ and /; no dashes, so the systemd
                        unit name is just the path with / -> -). Mounted with the container SELinux
                        context, so Quadlets bind-mount it without :Z relabelling;
-      owner            optional "uid:gid" for the mount point itself (not recursive).
+      owner            optional "uid:gid" for the mount point itself (not recursive);
+      chown            optional "uid:gid" to hand the whole filesystem to, once (an adopted disk
+                       whose files belong to an old VM's service user). Done on the next push,
+                       then recorded in <mount>/.homelab-owner, so later pushes don't walk a big
+                       disk again; changing the value runs it again. Skips lost+found and other
+                       filesystems mounted below it. Needs mount.
     A blank disk gets ext4 on first mount (homelab-prepare-disk refuses anything not blank).
     Removing or shrinking a disk is refused (protection; Proxmox never shrinks): retiring data is
     deliberate (docs/migrating-a-vm-to-bootc.md).
@@ -54,6 +59,7 @@ variable "data_disks" {
     datastore = string
     mount     = optional(string)
     owner     = optional(string)
+    chown     = optional(string)
   }))
   default = []
 
@@ -64,6 +70,10 @@ variable "data_disks" {
   validation {
     condition     = alltrue([for d in var.data_disks : d.owner == null || can(regex("^[0-9]+:[0-9]+$", d.owner))])
     error_message = "data_disks[*].owner must be numeric uid:gid."
+  }
+  validation {
+    condition     = alltrue([for d in var.data_disks : d.chown == null || (d.mount != null && can(regex("^[0-9]+:[0-9]+$", d.chown)))])
+    error_message = "data_disks[*].chown must be numeric uid:gid, on a disk with a mount."
   }
 }
 

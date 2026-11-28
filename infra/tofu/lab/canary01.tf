@@ -12,8 +12,9 @@ module "canary01" {
   tags      = ["canary"]
 
   # A small data disk, so the canary exercises what real VMs with data do across
-  # image updates and OS reinstalls (protection, mount, homelab-prepare-disk).
-  data_disks = [{ size = 1, datastore = "ceph-ssd-pool", mount = "/var/lib/scratch" }]
+  # image updates and OS reinstalls (protection, mount, homelab-prepare-disk, the
+  # one-time chown).
+  data_disks = [{ size = 1, datastore = "ceph-ssd-pool", mount = "/var/lib/scratch", chown = "4343:4343" }]
 
   node_name       = local.common.node_name
   datastore       = local.common.datastore

@@ -82,9 +82,10 @@ shaped like the old Debian platform VMs (OS `scsi1`, data `scsi2`, cloud-init sn
    `reinstall-os.py` refuses a VM with no data disk unless `--stateless`. State on the OS disk means
    adding a data disk and copying it there first. Network mounts (NFS) go in the lab VM's config.
 1. **Write the lab VM** as in step 1 above, with `data_disks` at the sizes and datastores the VM has
-   now (same order: `scsi2` first), `mount`s mapped to the container layout, and `pool_id`. Ownership
-   may need handing to the container's UID: an idempotent `find <dir> ! -user <uid> -exec chown …`
-   in `run` (see `garage-apps.tf`).
+   now (same order: `scsi2` first), `mount`s mapped to the container layout, and `pool_id`. Apps that
+   ran in Docker keep their container's UIDs; a native app's files belong to its Debian service user,
+   so give the disk `chown = "<uid>:<gid>"` (the container's): the next push hands the whole disk over
+   once and records it in `<mount>/.homelab-owner`, so later pushes skip it (see `garage-apps.tf`).
 2. **Stop and reinstall**: `scripts/bw-run --env-map secrets.env.map -- scripts/reinstall-os.py <vmid>
    --migrate --backup --size <GiB>` is a dry run; re-run with `--yes`. It shuts the VM down, takes a vzdump (the
    rollback; snapshot mode, as HA VMs refuse stop mode), puts a fresh bootc OS disk in place, drops the old cloud-init snippet (`cicustom`)
