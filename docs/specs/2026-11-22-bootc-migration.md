@@ -327,7 +327,8 @@ the zone's 5 min negative TTL; harmless here (Alloy retries), but a VM that othe
 its record before clients switch. Not migrated by Ansible: ollama and syncer (hand-managed, no Ansible
 login). By hand in the UniFi UI: the remote syslog server pointed at obs02's old DHCP name (stale once
 the VM went static), so UniFi syslog was missing 14:55–20:55 UTC; the user set it to the static address
-`.211` and all eight senders arrive again. The netconsole server setting needs the same change. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
+`.211` and all eight senders arrive again. Netconsole set to `.211:1515` too; a test line through the
+relay landed in Loki as `app="netconsole"`. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
 unused now.
 
 Step 3 (obs01) done 2026-11-28 (Prometheus/Alertmanager down 20:08–20:20 UTC), `tofu/lab/obs01.tf`: the last
