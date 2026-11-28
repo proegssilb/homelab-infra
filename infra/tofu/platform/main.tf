@@ -22,7 +22,6 @@ locals {
     # Observability stack — Prometheus + Alertmanager + Loki + Grafana
 
     # Identity provider — Authentik
-    authentik = { vmid = 220, cores = 2, memory = 4096, tags = ["platform", "auth_app", "observe"], node = "pxmx02", data_disks = [{ size = 20, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
 
     # Shared PostgreSQL — all pet apps connect here
     pg01 = { vmid = 221, cores = 4, memory = 8192, tags = ["platform", "postgres_primary", "observe"], node = "pxmx03", data_disks = [{ size = 40, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
@@ -49,11 +48,6 @@ removed {
   lifecycle {
     destroy = false
   }
-}
-
-moved {
-  from = module.vm["auth"]
-  to   = module.vm["authentik"]
 }
 
 module "lxc" {

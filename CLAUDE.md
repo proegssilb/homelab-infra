@@ -99,7 +99,7 @@ While these two tools are in use, do not mix up their purposes — Tofu does not
 |------------|------------|---------|
 | `platform/` | 2xx | Infrastructure VMs: proxy pair, observability stack, auth |
 | `pets/`     | 1xx | Named standalone VMs: Nextcloud, Forgejo (code) |
-| `lab/`      | `.<VMID>`, outside the DHCP pool (`.20–.99`) | bootc VMs (`modules/bootc_vm`): ittools (112), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Every VM lands here as it migrates; platform/ and pets/ empty out. Not configured by Ansible (tag `bootc`, excluded from the inventory). |
+| `lab/`      | `.<VMID>`, outside the DHCP pool (`.20–.99`) | bootc VMs (`modules/bootc_vm`): ittools (112), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Every VM lands here as it migrates; platform/ and pets/ empty out. Not configured by Ansible (tag `bootc`, excluded from the inventory). |
 | (none)      | 1000–1999 | Coder workspace VMs, created by Coder (template in `ansible/roles/coder/files/coder-templates/`), fenced to the `coder` Proxmox pool, tagged `coder_workspace` and excluded from the Ansible inventory. Never allocate these IDs to lab VMs. |
 | (none)      | 2000–2999 | Reserved, unused. Briefly held "holder" VMs for bootc data disks (retired 2026-11-28: data disks are now the VMs' own). Don't allocate. |
 
@@ -132,7 +132,7 @@ Roles apply to groups, not individual hosts. Key assignments:
 - upsmon01 (VM 213, pinned to pxmx01, no HA) is a **bootc VM** since Phase 3 (`tofu/lab/upsmon01.tf`; `roles/ups_usb` is unused): the UPS plugged into pxmx01 by USB, passed through by the cluster USB mapping in `tofu/platform/ups_usb.tf`; NUT (`images/apps/nut`, Debian's) reads it with `usbhid-ups` (Debian's NUT has no USB-capable build of this UPS's Modbus driver, and the UPS's firmware has no Modbus option anyway, so no load/voltage/temperature from it), as the unprivileged `nut` user thanks to a pushed udev rule; upsd on localhost only, no upsmon, so nothing shuts down on low battery; nut_exporter on :9199 is scraped by obs01 as job `ups_nut`, instance `ups-pxmx01`, and the UPS rules cover its `network_ups_tools_*` metrics
 - `obs_loki` → loki
 - `obs_grafana` → grafana
-- `auth` → authentik
+- authentik (VM 220) is a **bootc VM** since Phase 3 (`tofu/lab/authentik.tf`; `auth_app` and `roles/authentik` are unused): Authentik server + worker and its Postgres as Quadlets on a private Podman network, no container socket (embedded outpost only). The push recreates Tofu's `tofu-bootstrap` API token (Bitwarden `env/AUTHENTIK_TOKEN`) on a fresh database. Apps and providers stay in `tofu/pets/authentik_apps.tf`, reached through `auth.<domain>`
 - `nextcloud_app` → nextcloud
 - `forgejo_app` → forgejo (also registers the Actions runner's shared secret, `forgejo_runner_secret`)
 - `forgejo_runner` (runner01) → forgejo_runner (Docker executor, host socket mounted into jobs, QEMU binfmt for arm64 builds; runs after the forgejo play)

@@ -69,6 +69,7 @@ resource "dns_a_record_set" "bootc" {
     canary01    = module.canary01.ip
     ittools     = module.ittools.ip
     aptcache01  = module.aptcache01.ip
+    authentik   = module.authentik.ip
     upsmon01    = module.upsmon01.ip
     garage-apps = module.garage_apps.ip
     obs01       = module.obs01.ip

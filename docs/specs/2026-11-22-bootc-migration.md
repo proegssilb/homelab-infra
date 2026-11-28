@@ -352,6 +352,22 @@ can only move once the new Prometheus answers; (3) the Bitwarden copy had drifte
 item (a UPS card's module, changed after the copy): run `just vault-to-bitwarden` (it flags
 `exists-DIFFERENT`) before migrating a VM whose secrets come from the vault.
 
+Step 3 (authentik) done 2026-11-28 (logins down 22:25–22:35 UTC), `tofu/lab/authentik.tf`. Authentik
+2026.5.8 server and worker plus Postgres 16.15 (the minor the floating `16-alpine` tag had pulled) as
+Quadlets on a private Podman network, like the compose file: Postgres is never published, only the
+server's 9000/9443. Each container runs as the owner of its directory on the data disk (Postgres 70,
+Authentik 1000), so no chown; no capabilities; no container socket (the only outpost is the embedded one;
+its "Local Docker connection" is now unused). Found in the local smoke test: a Podman pod doesn't work
+(server and worker bind the same internal ports in a shared network namespace), and Podman drops the
+image's HEALTHCHECK, so the units declare `ak healthcheck` themselves before `Notify=healthy`. The push
+recreates Tofu's `tofu-bootstrap` API token on a fresh database (verified locally on an empty disk: created,
+then left alone), the token only travelling through a pipe into `ak shell`. The lab record was applied
+first; proxy01's `auth` upstream is the only direct client (now `authentik.<lab zone>`). Verified:
+`auth.<domain>` health, login flow and an OIDC discovery document through proxy01; a pets plan reads all
+37 Authentik resources through the API with no changes (database intact, token works); greenboot success,
+containers healthy, lab and platform plans no-op. Leftovers on the data disk from older versions
+(`redis/`, `templates/`) are unused.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data

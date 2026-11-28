@@ -71,6 +71,7 @@ locals {
     dns01       = module.dns01.vmid
     ittools     = module.ittools.vmid
     aptcache01  = module.aptcache01.vmid
+    authentik   = module.authentik.vmid
     garage-apps = module.garage_apps.vmid
     obs01       = module.obs01.vmid
     obs02       = module.obs02.vmid
@@ -83,5 +84,5 @@ resource "proxmox_haresource" "vm" {
   resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.dns01, module.ittools, module.aptcache01, module.garage_apps, module.obs01, module.obs02, module.obs03]
+  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03]
 }
