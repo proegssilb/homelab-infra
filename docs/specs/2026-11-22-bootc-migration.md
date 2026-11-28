@@ -294,6 +294,20 @@ vzdump is refused for HA VMs, so the scripts shut down first and back up in snap
 until `:stable` is next promoted: stable VMs lack the image's network wait and the channel-switch
 retry unit (the push falls back to an inline switch).
 
+Step 3 (obs03) prepared 2026-11-28, not cut over: `tofu/lab/obs03.tf.next` (renamed to `.tf` at the
+cutover, so no lab plan tries to create VM 212 before then). Grafana 13.0.1 from the official image (same
+version as the Debian package) as UID 472, no capabilities; data disk `chown = "472:472"` (the package ran
+as 104); datasources and the repo dashboards (moved to `tofu/lab/files/grafana/dashboards/`, which the
+Ansible role now also reads) pushed to `/etc/grafana`; node-exporter-full (rev 46, was "latest") and
+blackbox (rev 6) fetched on the push; plugins via Grafana's `preinstall`; admin password a Podman secret
+(only used on a fresh database); stable, window 04:45. Smoke-tested locally (healthy, both plugins, 7
+dashboards, both datasources). A read-only import plan against the live VM: in place only. No UniFi policy
+pins obs03 (`.76`). Cutover: vzdump + `reinstall-os.py 212 --migrate --backup --size 20 --yes`;
+`tofu -chdir=tofu/platform state rm 'module.vm["obs03"]'`, drop its entry, apply (its HA resource goes);
+rename `obs03.tf.next`, add `obs03` to `dns_a_record_set.bootc` and `local.ha_vms`, temporary import
+block (`<node>/212`), plan (in place only), apply; proxy01 `grafana` upstream to
+`obs03.{{ lab_dns_zone }}:3000`, `just tune-all proxy`; check dashboards, datasources, login.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data

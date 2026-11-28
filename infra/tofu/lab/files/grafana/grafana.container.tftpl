@@ -1,0 +1,38 @@
+# Quadlet: Grafana on obs03, behind proxy01 (grafana.<domain>). Datasources and
+# dashboards are provisioned from /etc/grafana (pushed by Tofu); its database,
+# plugins and the rest of its state are on the data disk.
+[Unit]
+Description=Grafana
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=grafana
+Image=${image}
+# Host networking: listens on the VM's :3000 and resolves Prometheus and Loki through
+# the VM's resolver.
+Network=host
+# The image's own unprivileged user (472). The data disk was handed to it once
+# (data_disks chown); the old Debian package ran as another UID.
+User=472
+Group=472
+DropCapability=ALL
+NoNewPrivileges=true
+# Only used when the database is created (a fresh disk); an existing database keeps
+# the admin password it has.
+Secret=grafana-admin-password,type=env,target=GF_SECURITY_ADMIN_PASSWORD
+# The data disk is mounted with the container SELinux context: no :Z.
+Volume=${data_dir}:/var/lib/grafana
+Volume=/etc/grafana/grafana.ini:/etc/grafana/grafana.ini:ro,Z
+Volume=/etc/grafana/provisioning:/etc/grafana/provisioning:ro,Z
+Volume=/etc/grafana/dashboards:/etc/grafana/dashboards:ro,Z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
