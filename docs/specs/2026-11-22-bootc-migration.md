@@ -368,6 +368,22 @@ first; proxy01's `auth` upstream is the only direct client (now `authentik.<lab 
 containers healthy, lab and platform plans no-op. Leftovers on the data disk from older versions
 (`redis/`, `templates/`) are unused.
 
+Step 3 (tsrouter02, then tsrouter01) done 2026-11-28, `tofu/lab/tsrouters.tf`: LXC -> bootc VM, same VMIDs
+(202, 201), a rebuild rather than an in-place swap (no data). The official Tailscale image (1.102.3, as the
+LXCs) as a Quadlet, userspace networking as before (no TUN, no capabilities). Login key in Bitwarden
+(`tailscale_router/tailscale_authkey`, a reusable console auth key; console keys last 90 days at most), used
+only for a fresh login (`TS_AUTH_ONCE`): an HA restart came back on its saved state with `tailscale set`, no
+key. Routes from the new `tsrouter_routes` (lab tfvars). Per router: its new address added to UniFi "Lab:
+tsrouters -> Internal", `tailscale logout` on the LXC (the other router took the primary routes within
+seconds), platform destroyed the LXC, lab created the VM. The anti-affinity rule `tsrouter-separate` moved to
+`tofu/lab` (through the HA resources). The policy now names only `.201`/`.202`. Both Running and tagged, routes
+approved (tsrouter02 primary), greenboot success, plans no-op. Found: (1) both VMs were created on the same
+node, and when the rule arrived HA moved one; the live migration onto grunt failed to resume (CPU type `host`
+on dissimilar CPUs, true of every VM here, old module included) and HA fell back to stop + start there; (2)
+the new nodes are `tsrouter01-1`/`tsrouter02-1` in the tailnet until the old LXC devices (logged out) are
+deleted in the admin console. The leaked old OAuth secret (in `group_vars/tailscale_router/local.yml`,
+plaintext) was revoked; `roles/tailscale_router` and its group_vars are unused now.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data

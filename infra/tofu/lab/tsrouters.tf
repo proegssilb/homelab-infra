@@ -8,6 +8,7 @@
 locals {
   tailscale_image = "docker.io/tailscale/tailscale:v1.102.3" # same version as the LXCs ran
   tsrouters = {
+    tsrouter01 = { vmid = 201, update_window = "*-*-* 04:20" }
     tsrouter02 = { vmid = 202, update_window = "*-*-* 04:00" }
   }
 }
@@ -60,4 +61,16 @@ module "tsrouter" {
     "systemctl restart tailscale.service",
     "for i in $(seq 60); do podman exec tailscale tailscale status --json 2>/dev/null | grep -q '\"BackendState\": *\"Running\"' && break; sleep 5; done; podman exec tailscale tailscale status --json | grep -q '\"BackendState\": *\"Running\"'",
   ]
+}
+
+# The two routers never share a node (one node down leaves one router up). Through the HA
+# resources, which depend on the VMs (CLAUDE.md: proxmox_haresource dependency trap).
+resource "proxmox_harule" "tsrouter_anti_affinity" {
+  rule     = "tsrouter-separate"
+  type     = "resource-affinity"
+  affinity = "negative"
+  resources = toset([
+    proxmox_haresource.vm["tsrouter01"].resource_id,
+    proxmox_haresource.vm["tsrouter02"].resource_id,
+  ])
 }

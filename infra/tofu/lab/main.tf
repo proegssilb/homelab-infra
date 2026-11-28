@@ -76,6 +76,7 @@ locals {
     obs01       = module.obs01.vmid
     obs02       = module.obs02.vmid
     obs03       = module.obs03.vmid
+    tsrouter01  = module.tsrouter["tsrouter01"].vmid
     tsrouter02  = module.tsrouter["tsrouter02"].vmid
   }
 }
