@@ -14,7 +14,7 @@
 resource "proxmox_metrics_server" "otel" {
   name   = "otel"
   type   = "opentelemetry"
-  server = var.metrics_otlp_host
+  server = coalesce(var.metrics_otlp_host, "obs01.${var.zone}")
   port   = 9090
 
   opentelemetry_proto = "http"

@@ -61,11 +61,6 @@ variable "agentsvc_admin_sources" {
   type        = list(string)
 }
 
-variable "agentsvc_scrape_sources" {
-  description = "Addresses allowed to scrape node_exporter (:9100) on agent support VMs (the Prometheus host)."
-  type        = list(string)
-}
-
 variable "coder_proxmox_password" {
   description = "Password for coder@pve (Coder's workspace provisioner). Set via TF_VAR_coder_proxmox_password in .env; must match coder_proxmox_password in ansible host_vars/coder.yml."
   type        = string
@@ -74,7 +69,7 @@ variable "coder_proxmox_password" {
 
 # ── Coder server VM firewall (coder_firewall.tf) ───────────────────────────────
 # Lab peers are resolved from DNS there. Admin SSH and the node_exporter scrape
-# reuse agentsvc_admin_sources / agentsvc_scrape_sources.
+# reuse agentsvc_admin_sources and the Prometheus host (local.scrape_source, agentsvc.tf).
 
 variable "zone" {
   description = "The lab DNS zone bootc VMs are named in (tofu/lab var.zone, e.g. l.example.com). Set in terraform.tfvars."

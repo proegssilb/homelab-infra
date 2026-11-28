@@ -6,11 +6,11 @@ _nginx_vhosts_observability:
       name: Grafana
       description: Dashboards & status
       icon: grafana.png
-      # Alert summary from Prometheus (rules: roles/prometheus/files/rules/).
+      # Alert summary from Prometheus (rules: tofu/lab/files/prometheus/rules/).
       # Critical alerts also post to Discord; details at obs01:9093.
       widget:
         type: prometheusmetric
-        url: "http://obs01.{{ homelab_domain }}:9090"
+        url: "http://obs01.{{ lab_dns_zone }}:9090"
         refreshInterval: 60000
         metrics:
           - label: Critical

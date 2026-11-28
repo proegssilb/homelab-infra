@@ -16,6 +16,17 @@
 # support VMs' SSH and other daemons. The rules live in the cluster-wide
 # /etc/pve/firewall/<vmid>.fw, so they follow the VM through HA migrations.
 
+# The Prometheus host (obs01, a bootc VM in tofu/lab, named in the lab zone), allowed to
+# scrape node_exporter and Coder's metrics through the VM firewalls here. tofu/lab is
+# applied before pets in `just bootstrap`, so the record exists.
+data "dns_a_record_set" "prometheus" {
+  host = "obs01.${var.zone}"
+}
+
+locals {
+  scrape_source = join(",", data.dns_a_record_set.prometheus.addrs)
+}
+
 locals {
   agentsvc_vms = {
     # Egress proxy — mitmproxy, logging only for now (no TLS interception),
@@ -122,7 +133,7 @@ resource "proxmox_virtual_environment_firewall_rules" "agentsvc" {
     action  = "ACCEPT"
     proto   = "tcp"
     dport   = "9100"
-    source  = join(",", var.agentsvc_scrape_sources)
+    source  = local.scrape_source
     comment = "Prometheus node_exporter scrape"
   }
 

@@ -1,0 +1,13 @@
+# snmp_exporter on obs01 (tofu/lab/obs01.tf; was roles/snmp_exporter). Loaded
+# alongside the image's stock snmp.yml (modules, matching the binary); this file only
+# adds the SNMPv3 user the UPS cards share. The two passwords come from Podman
+# secrets as environment variables (--config.expand-environment-variables).
+auths:
+  ups_v3:
+    version: 3
+    security_level: authPriv
+    username: prometheus
+    password: ${SNMP_UPS_AUTH_PASSWORD}
+    auth_protocol: SHA
+    priv_protocol: AES
+    priv_password: ${SNMP_UPS_PRIV_PASSWORD}

@@ -59,7 +59,7 @@ resource "proxmox_virtual_environment_firewall_rules" "coderdb" {
     action  = "ACCEPT"
     proto   = "tcp"
     dport   = "9100"
-    source  = join(",", var.agentsvc_scrape_sources)
+    source  = local.scrape_source
     comment = "Prometheus node_exporter scrape"
   }
 

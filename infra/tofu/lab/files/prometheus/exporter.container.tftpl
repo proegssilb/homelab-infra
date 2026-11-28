@@ -1,0 +1,33 @@
+# Quadlet: ${description} on obs01 (tofu/lab/obs01.tf).
+[Unit]
+Description=${description}
+Wants=network-online.target
+After=network-online.target
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=${name}
+Image=${image}
+%{ if exec != "" ~}
+Exec=${exec}
+%{ endif ~}
+Network=host
+# Unprivileged (nobody), whatever the image declares.
+User=65534
+Group=65534
+DropCapability=ALL
+NoNewPrivileges=true
+%{ for v in volumes ~}
+Volume=${v}
+%{ endfor ~}
+%{ for s in secrets ~}
+Secret=${s}
+%{ endfor ~}
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

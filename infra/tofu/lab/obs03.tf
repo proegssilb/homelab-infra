@@ -57,8 +57,7 @@ module "obs03" {
       {
         path = "/etc/grafana/provisioning/datasources/obs.yml"
         content = templatefile("${local.grafana_files}/datasources.yml.tftpl", {
-          # obs01 is still a Debian VM (its DHCP name); switch it to the lab zone when it migrates.
-          prometheus_url = "http://obs01.${var.domain}:9090"
+          prometheus_url = "http://obs01.${local.zone}:9090"
           loki_url       = "http://obs02.${local.zone}:3100"
         })
       },

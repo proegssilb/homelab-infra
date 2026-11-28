@@ -1,0 +1,36 @@
+# Quadlet: Prometheus on obs01. The TSDB is the data disk; config, rules and the
+# generated target files come from the host (/etc/prometheus, /var/lib/prometheus-targets).
+[Unit]
+Description=Prometheus
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=prometheus
+Image=${image}
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=${retention} --web.listen-address=0.0.0.0:9090 --web.enable-otlp-receiver
+# Host networking: :9090 (also the Proxmox OTLP push), and scrape targets resolve
+# through the VM's resolver.
+Network=host
+# The image's user (nobody). The data disk was handed to it once (data_disks chown);
+# the old binary ran as another UID.
+User=65534
+Group=65534
+DropCapability=ALL
+NoNewPrivileges=true
+# The data disk is mounted with the container SELinux context: no :Z.
+Volume=${data_dir}:/prometheus
+Volume=/etc/prometheus:/etc/prometheus:ro,Z
+Volume=/var/lib/prometheus-targets:/etc/prometheus/targets:ro,Z
+
+[Service]
+Restart=always
+RestartSec=10s
+# TSDB head replay after a restart can take a while.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

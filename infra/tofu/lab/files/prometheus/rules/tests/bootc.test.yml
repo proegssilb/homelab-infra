@@ -1,8 +1,8 @@
 # promtool unit tests for the fire-bootc rules (1m samples: sparser ones go stale
-# between samples and reset `for:`) (not deployed: the role copies an
-# explicit list of rule files). Run:
+# between samples and reset `for:`) (not deployed: obs01.tf pushes only
+# the top-level *.yml). Run:
 #   podman run --rm -v "$PWD:/rules:ro,z" --entrypoint promtool quay.io/prometheus/prometheus \
-#     test rules /rules/tests/bootc.test.yml        (from roles/prometheus/files/rules)
+#     test rules /rules/tests/bootc.test.yml        (from tofu/lab/files/prometheus/rules)
 rule_files:
   - ../fire.yml
 

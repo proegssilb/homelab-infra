@@ -112,7 +112,8 @@
 
 - name: Install alerting rules
   ansible.builtin.copy:
-    src: "rules/{{ item }}"
+    # Shared with obs01's bootc successor (tofu/lab/obs01.tf).
+    src: "{{ playbook_dir }}/../tofu/lab/files/prometheus/rules/{{ item }}"
     dest: "{{ prometheus_config_dir }}/rules/{{ item }}"
     owner: root
     group: prometheus

@@ -1,0 +1,14 @@
+[Unit]
+Description=Prometheus Proxmox service discovery (writes /var/lib/prometheus-targets/proxmox.json)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root only to read the 0600 token file; the script touches nothing else.
+ExecStart=/usr/bin/python3 /etc/homelab/prometheus/proxmox-sd.py
+ProtectSystem=strict
+ReadWritePaths=/var/lib/prometheus-targets
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
