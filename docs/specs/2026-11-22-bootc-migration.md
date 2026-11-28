@@ -325,8 +325,9 @@ hypervisors' syslog arriving, greenboot success, scraped, lab plan no-op. Found:
 every lab VM (new `loki_url`) before it created obs02's lab record, so their resolvers cached NXDOMAIN for
 the zone's 5 min negative TTL; harmless here (Alloy retries), but a VM that others reach by name should get
 its record before clients switch. Not migrated by Ansible: ollama and syncer (hand-managed, no Ansible
-login). Pending by hand: the UniFi UI's remote syslog and netconsole server addresses (`.75` -> `.211`);
-UniFi's own logs are missing until then. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
+login). By hand in the UniFi UI: the remote syslog server pointed at obs02's old DHCP name (stale once
+the VM went static), so UniFi syslog was missing 14:55–20:55 UTC; the user set it to the static address
+`.211` and all eight senders arrive again. The netconsole server setting needs the same change. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
 unused now.
 
 Step 3 (obs01) done 2026-11-28 (Prometheus/Alertmanager down 20:08–20:20 UTC), `tofu/lab/obs01.tf`: the last
