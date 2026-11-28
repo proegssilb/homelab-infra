@@ -100,6 +100,11 @@ shaped like the old Debian platform VMs (OS `scsi1`, data `scsi2`, cloud-init sn
    must show the VM **updated in place** (static IP, `admin` user, protection, tags, ...) and nothing
    replaced (prevent_destroy would fail the plan). Apply: it configures and starts the VM, pushes
    config and secrets, writes DNS, adds HA. Delete the import block.
+   The VM moves from its DHCP name and address to `<name>.<lab zone>` and `.<vmid>`: find every
+   client first (`grep -rn <name>` across `tofu/` and `ansible/`, UniFi policies pinning its old
+   address, settings made by hand in appliance UIs). Clients that switch in the same apply can look the
+   name up before its record exists and cache the NXDOMAIN for the zone's negative TTL (5 min); for a
+   VM many others depend on, targeted-apply its `dns_a_record_set.bootc` entry first.
 5. **Verify the app's data**, then continue with steps 5–6 above.
 
 Rollback: restore the vzdump (it has the OS disk and the data disks as they were at the stop).

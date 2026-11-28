@@ -10,7 +10,7 @@ locals {
   loki_retention = "720h"
   loki_files     = "${path.module}/files/loki"
   # Built by .forgejo/workflows/app-images.yml from images/apps/rsyslog (Debian's rsyslog).
-  rsyslog_relay_image = "${local.registry}/minifig/rsyslog:RSYSLOG_PIN"
+  rsyslog_relay_image = "${local.registry}/minifig/rsyslog:7ef4bfcadff5"
 }
 
 module "obs02" {

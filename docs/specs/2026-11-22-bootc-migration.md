@@ -311,6 +311,24 @@ obs01, lab plan no-op. Known noise: Grafana's default preinstall list tries to u
 each start (the bundled one keeps working); `grafana-piechart-panel` is Angular, refused by Grafana 13
 as it was on the Debian VM. Old copied dashboards in `/var/lib/grafana/dashboards` are unused.
 
+Step 3 (obs02) done 2026-11-28 (Loki down 14:58–15:04 UTC), `tofu/lab/obs02.tf`. Loki 3.7.2 from the
+official image (same version as the package) as UID 10001, data disk `chown = "10001:10001"` (was 104).
+Alloy's syslog listeners are a pushed `/etc/alloy/syslog.alloy`, with `/etc/sysconfig/alloy` pushed too
+(directory mode arrived after `:stable`'s image); the netconsole relay is a Quadlet from the new
+`images/apps/rsyslog` (Debian's rsyslog, same config). Smoke-tested locally end to end (netconsole via the
+relay, RFC 3164/UDP, RFC 5424/TCP). Every client moved to `obs02.<lab zone>`: bootc VMs' `loki_url`
+(now derived in `tofu/lab`; the tfvars variable is gone), Grafana's datasource, Alloy on the Debian hosts
+(alloy role only, all hosts), the hypervisors' rsyslog (`tune-hypervisors`), Coder's firewall peer (pets
+apply). UniFi: "Internal: UniFi devices -> obs02 syslog/netconsole" and "AgentSvc: -> Loki" pinned the old
+`.75`, now `.211`. Verified: logs from 20 days back still queryable, all 29 shipping hosts back, the
+hypervisors' syslog arriving, greenboot success, scraped, lab plan no-op. Found: the import apply re-pushed
+every lab VM (new `loki_url`) before it created obs02's lab record, so their resolvers cached NXDOMAIN for
+the zone's 5 min negative TTL; harmless here (Alloy retries), but a VM that others reach by name should get
+its record before clients switch. Not migrated by Ansible: ollama and syncer (hand-managed, no Ansible
+login). Pending by hand: the UniFi UI's remote syslog and netconsole server addresses (`.75` -> `.211`);
+UniFi's own logs are missing until then. `group_vars/obs_loki.yml` and `roles/loki`/`netconsole_relay` are
+unused now.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data
