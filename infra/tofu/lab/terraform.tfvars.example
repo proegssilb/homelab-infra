@@ -17,3 +17,6 @@ network = {
 
 # Networks Tofu runs from (workstation, DR node). TSIG is required on top.
 dns_update_from = ["10.0.7.0/24", "10.0.19.0/24"]
+
+# Subnets the Tailscale routers advertise (tsrouters.tf).
+tsrouter_routes = ["10.0.1.0/24", "10.0.20.0/24"]

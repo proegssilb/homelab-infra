@@ -71,6 +71,7 @@ resource "dns_a_record_set" "bootc" {
     aptcache01  = module.aptcache01.ip
     authentik   = module.authentik.ip
     upsmon01    = module.upsmon01.ip
+    tsrouter02  = module.tsrouter["tsrouter02"].ip
     garage-apps = module.garage_apps.ip
     obs01       = module.obs01.ip
     obs02       = module.obs02.ip

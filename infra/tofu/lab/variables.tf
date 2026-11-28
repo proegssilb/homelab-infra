@@ -50,3 +50,8 @@ variable "install_disk_url" {
   type        = string
   default     = null
 }
+
+variable "tsrouter_routes" {
+  description = "Subnets the Tailscale subnet routers advertise into the tailnet (tsrouters.tf), e.g. [\"10.0.1.0/24\"]. Private site values: set in terraform.tfvars."
+  type        = list(string)
+}
