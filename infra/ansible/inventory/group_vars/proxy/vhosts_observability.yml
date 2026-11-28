@@ -25,4 +25,4 @@ _nginx_vhosts_observability:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "obs03.{{ homelab_domain }}:3000"
+      - "obs03.{{ lab_dns_zone }}:3000"

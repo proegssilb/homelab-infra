@@ -2,10 +2,6 @@
 # Loki on obs02. Migrated in place from tofu/platform in Phase 3: same VM, same data
 # disk (database, plugins), fresh bootc OS disk (scripts/reinstall-os.py --migrate),
 # then imported here.
-#
-# STAGED: this file is obs03.tf.next until the cutover, so no lab plan tries to create
-# VM 212 while the Debian VM still runs. The cutover renames it and adds the import
-# (docs/migrating-a-vm-to-bootc.md, "Migrating a VM that has data").
 
 locals {
   grafana_image    = "docker.io/grafana/grafana:13.0.1" # same version as the Debian package

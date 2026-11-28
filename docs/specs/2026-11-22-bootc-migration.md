@@ -294,19 +294,22 @@ vzdump is refused for HA VMs, so the scripts shut down first and back up in snap
 until `:stable` is next promoted: stable VMs lack the image's network wait and the channel-switch
 retry unit (the push falls back to an inline switch).
 
-Step 3 (obs03) prepared 2026-11-28, not cut over: `tofu/lab/obs03.tf.next` (renamed to `.tf` at the
-cutover, so no lab plan tries to create VM 212 before then). Grafana 13.0.1 from the official image (same
+Step 3 (obs03) done 2026-11-28 (Grafana back at 14:21 UTC), `tofu/lab/obs03.tf`. Grafana 13.0.1 from the official image (same
 version as the Debian package) as UID 472, no capabilities; data disk `chown = "472:472"` (the package ran
 as 104); datasources and the repo dashboards (moved to `tofu/lab/files/grafana/dashboards/`, which the
 Ansible role now also reads) pushed to `/etc/grafana`; node-exporter-full (rev 46, was "latest") and
 blackbox (rev 6) fetched on the push; plugins via Grafana's `preinstall`; admin password a Podman secret
 (only used on a fresh database); stable, window 04:45. Smoke-tested locally (healthy, both plugins, 7
 dashboards, both datasources). A read-only import plan against the live VM: in place only. No UniFi policy
-pins obs03 (`.76`). Cutover: vzdump + `reinstall-os.py 212 --migrate --backup --size 20 --yes`;
-`tofu -chdir=tofu/platform state rm 'module.vm["obs03"]'`, drop its entry, apply (its HA resource goes);
-rename `obs03.tf.next`, add `obs03` to `dns_a_record_set.bootc` and `local.ha_vms`, temporary import
-block (`<node>/212`), plan (in place only), apply; proxy01 `grafana` upstream to
-`obs03.{{ lab_dns_zone }}:3000`, `just tune-all proxy`; check dashboards, datasources, login.
+pins obs03 (it was `.76`, now `.212`). Cut over exactly by the in-place recipe: `reinstall-os.py --migrate
+--backup`, `state rm` + an HA-only destroy in platform, import plan in place only (same diff as the
+rehearsal, no disk changes), one apply; proxy01's `grafana` upstream now `obs03.{{ lab_dns_zone }}`.
+Verified: the old database carried over (owned by 472 after the one-time chown; admin user, both
+datasources, 9 dashboards in unified storage), health 200 through proxy01, greenboot success, scraped by
+obs01, lab plan no-op. Known noise: Grafana's default preinstall list tries to update the bundled
+`elasticsearch` datasource in the image's read-only `/usr/share/grafana` and logs a permission error
+each start (the bundled one keeps working); `grafana-piechart-panel` is Angular, refused by Grafana 13
+as it was on the Debian VM. Old copied dashboards in `/var/lib/grafana/dashboards` are unused.
 
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
