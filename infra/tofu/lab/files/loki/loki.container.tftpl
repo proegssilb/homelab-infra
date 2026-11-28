@@ -1,0 +1,33 @@
+# Quadlet: Loki on obs02. Every host's Alloy pushes here (:3100); Grafana on obs03
+# reads it. Chunks, index, WAL and compactor state are on the data disk.
+[Unit]
+Description=Loki
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=loki
+Image=${image}
+# The image's entrypoint is the loki binary.
+Exec=-config.file=/etc/loki/config.yml
+# Host networking: :3100 (HTTP) and :9096 (gRPC), as on the Debian VM.
+Network=host
+# The image's own unprivileged user (10001). The data disk was handed to it once
+# (data_disks chown); the old Debian package ran as another UID.
+User=10001
+Group=10001
+DropCapability=ALL
+NoNewPrivileges=true
+# The data disk is mounted with the container SELinux context: no :Z.
+Volume=${data_dir}:/var/lib/loki
+Volume=/etc/loki/config.yml:/etc/loki/config.yml:ro,Z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

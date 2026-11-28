@@ -17,5 +17,3 @@ network = {
 
 # Networks Tofu runs from (workstation, DR node). TSIG is required on top.
 dns_update_from = ["10.0.7.0/24", "10.0.19.0/24"]
-
-loki_url = "http://obs02.home.example.com:3100"

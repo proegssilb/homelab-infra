@@ -1,6 +1,7 @@
 ---
 alloy_config_dir: /etc/alloy
-loki_url: "http://obs02:3100"
+# obs02 is a bootc VM (tofu/lab/obs02.tf): named in the lab zone.
+loki_url: "http://obs02.{{ lab_dns_zone }}:3100"
 # Syslog listeners that forward to Loki (job="syslog"); empty = none. Set for
 # obs02. Each: address, protocol (tcp/udp), format (rfc5424/rfc3164), and
 # optional extra labels.

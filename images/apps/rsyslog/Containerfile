@@ -1,0 +1,25 @@
+# rsyslog for obs02 (bootc VM, tofu/lab/obs02.tf): the netconsole relay. UniFi devices
+# send kernel log lines as raw UDP text; rsyslog wraps them as RFC 5424 and forwards them
+# to Alloy's syslog listener on the same VM (Alloy's own "raw" format is experimental).
+# Debian's package, same as the old Debian VM. The config arrives from Tofu's push as a
+# bind mount (/etc/rsyslog-relay.conf): the whole config, nothing from the package.
+FROM docker.io/library/debian:trixie-slim
+
+# Pinned UID/GID (the relay's port number); it listens on an unprivileged port and
+# writes nothing to disk.
+RUN groupadd --system --gid 1515 rsyslog-relay \
+    && useradd --system --uid 1515 --gid 1515 --no-create-home --home-dir /nonexistent \
+         --shell /usr/sbin/nologin rsyslog-relay \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rsyslog \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o rsyslog-relay -g rsyslog-relay /var/spool/rsyslog-relay
+
+COPY entrypoint.sh /usr/local/bin/rsyslog-entrypoint
+RUN chmod 0755 /usr/local/bin/rsyslog-entrypoint
+
+USER rsyslog-relay
+ENTRYPOINT ["/usr/local/bin/rsyslog-entrypoint"]
+
+LABEL org.opencontainers.image.title="rsyslog" \
+      org.opencontainers.image.description="rsyslog netconsole relay for the lab's log host (obs02)"

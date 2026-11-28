@@ -1,0 +1,27 @@
+# Quadlet: the netconsole relay on obs02 (image built from images/apps/rsyslog).
+# UDP 1515 in, RFC 5424 over TCP to Alloy on 127.0.0.1:1514 out. If it breaks, only
+# netconsole lines are affected.
+[Unit]
+Description=rsyslog netconsole relay
+Wants=network-online.target alloy.service
+After=network-online.target alloy.service
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=rsyslog-relay
+Image=${image}
+Network=host
+# The image's pinned unprivileged user (1515); the port is unprivileged too.
+User=1515
+Group=1515
+DropCapability=ALL
+NoNewPrivileges=true
+Volume=/etc/rsyslog-relay.conf:/etc/rsyslog-relay.conf:ro,Z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

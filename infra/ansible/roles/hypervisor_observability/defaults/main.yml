@@ -2,7 +2,7 @@
 # Logs: rsyslog (Debian package) forwards everything it sees, plus the PVE
 # firewall log (a plain file, not in the journal), to the syslog listener of
 # Alloy on obs02, which writes to Loki. RFC 5424 over TCP, octet-counted.
-hypervisor_syslog_target: "obs02.{{ homelab_domain }}"
+hypervisor_syslog_target: "obs02.{{ lab_dns_zone }}"
 hypervisor_syslog_port: 1514
 # Kept on disk while obs02 is unreachable, then sent.
 hypervisor_syslog_queue_max: 200m

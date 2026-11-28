@@ -39,7 +39,7 @@ data "dns_a_record_set" "coder_peer" {
 
 locals {
   # Peers that have moved to bootc VMs (tofu/lab): static, named in the lab zone.
-  coder_peer_in_lab = ["aptcache01"]
+  coder_peer_in_lab = ["aptcache01", "obs02"]
 
   coder_fw_vmid = module.vm["coder"].vmid
   coder_fw_node = local.vms.coder.node
