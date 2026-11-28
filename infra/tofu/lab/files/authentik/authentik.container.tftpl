@@ -1,0 +1,45 @@
+# Quadlet: Authentik ${role} (on the authentik network). The image's own user (1000), which
+# owns the data on the disk. No container socket: the only outpost is the embedded one.
+[Unit]
+Description=Authentik ${role}
+Requires=authentik-postgres.service
+After=authentik-postgres.service
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=authentik-${role}
+Network=authentik.network
+%{ for p in publish ~}
+PublishPort=${p}
+%{ endfor ~}
+Image=${image}
+Exec=${role}
+User=1000
+Group=1000
+DropCapability=ALL
+NoNewPrivileges=true
+ShmSize=512m
+Environment=AUTHENTIK_POSTGRESQL__HOST=authentik-postgres AUTHENTIK_POSTGRESQL__USER=authentik AUTHENTIK_POSTGRESQL__NAME=authentik
+Secret=authentik-pg-pass,type=env,target=AUTHENTIK_POSTGRESQL__PASSWORD
+Secret=authentik-secret-key,type=env,target=AUTHENTIK_SECRET_KEY
+%{ for v in volumes ~}
+Volume=${v}
+%{ endfor ~}
+# Authentik's own check (`ak healthcheck`, per mode). Declared here: under Podman the image
+# carries no HEALTHCHECK. The unit is up once it passes.
+HealthCmd=ak healthcheck
+HealthInterval=30s
+HealthStartPeriod=60s
+HealthRetries=3
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=10s
+# First start after an upgrade runs database migrations.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

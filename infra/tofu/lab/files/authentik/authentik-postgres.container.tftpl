@@ -1,0 +1,35 @@
+# Quadlet: Authentik's Postgres (on the authentik network, never published). Its data is on the data disk,
+# owned by the image's postgres user (70), which it runs as directly.
+[Unit]
+Description=Authentik Postgres
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=authentik-postgres
+Network=authentik.network
+Image=${image}
+User=70
+Group=70
+DropCapability=ALL
+NoNewPrivileges=true
+Environment=POSTGRES_USER=authentik POSTGRES_DB=authentik
+Secret=authentik-pg-pass,type=env,target=POSTGRES_PASSWORD
+# The data disk is mounted with the container SELinux context: no :Z.
+Volume=${data_dir}/postgres:/var/lib/postgresql/data
+ShmSize=256m
+HealthCmd=pg_isready -d authentik -U authentik
+HealthInterval=30s
+HealthStartPeriod=20s
+HealthRetries=5
+# The unit is up only once Postgres answers, so the server starts against a ready database.
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

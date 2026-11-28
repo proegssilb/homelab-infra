@@ -30,7 +30,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "authentik.{{ homelab_domain }}:9000"
+      - "authentik.{{ lab_dns_zone }}:9000"
 
   - name: nextcloud
     server_name: "nc.{{ homelab_domain }}"
