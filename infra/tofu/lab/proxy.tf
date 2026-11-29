@@ -3,8 +3,8 @@
 # the Forgejo deploy-key proxy for Coder. Rebuilt as a bootc VM in Phase 3 from an LXC (same
 # VMID). Clients find it as proxy.<domain> (UniFi A record) and the vhost CNAMEs to it.
 #
-# for_each so a standby proxy is one more entry; how clients would fail over to it is still
-# open (gratuitous-ARP takeover on UniFi is untested; see the bootc migration spec).
+# One proxy, with HA restart: a standby pair was weighed and dropped (2026-11-29, see the bootc
+# migration spec). for_each keeps it one entry away if that changes.
 #
 # No data disk and no backup pool: the push rebuilds everything, the certificate included
 # (a fresh OS issues a new one: Let's Encrypt allows 5 identical certificates a week).

@@ -416,7 +416,7 @@ install disk's kernel line has `console=ttyS0` but the VMs have no serial port. 
 getty when the port has no UART (`serial-getty@.service.d/50-homelab-uart.conf`; tested on ittools
 first). Also found: dns01's PowerDNS 5.0.8 reports SA 2026-14 (DoS issues, fixed in 5.0.9).
 
-**Standby proxy (next).** The user wants a second proxy; proxy.tf is `for_each`. BGP anycast to the
+**Standby proxy: dropped 2026-11-29.** A second proxy is not worth its complexity and failure modes (the user's earlier keepalived pair had split-brain/flapping trouble) against the single proxy's downtime: ~46 s per update reboot at 04:30, at most ~4 h 40 min a year, plus minutes on node loss. proxy.tf stays `for_each`; the findings below are kept for if it is ever reopened. BGP anycast to the
 gateway is on hold (the user isn't comfortable with it yet; UniFi doesn't document its BGP behavior).
 
 ARP takeover test, 2026-11-29 06:40–06:47 UTC: a test address (`.248`) moved between ittools and
@@ -430,8 +430,8 @@ canary01 (on different nodes), runtime-only; probes opened a new connection ever
   re-resolved); the same-subnet Linux client never did in 155 s. The announcement matters; keepalived
   sends it (add `garp_master_refresh` as a safety net).
 - UniFi raised no IP-conflict alarm. The reports of UniFi ignoring gratuitous ARP didn't reproduce here.
-So plain keepalived VRRP is viable for the proxy pair. Not covered: established connections (they break
-on a failover regardless) and crash detection time (VRRP advert interval x3). Next: the keepalived image
+So plain keepalived VRRP would be viable for a pair. Not covered: established connections (they break
+on a failover regardless) and crash detection time (VRRP advert interval x3). A pair would need: a keepalived image
 (public, or one a rebuild can reach), the anti-affinity rule, one certificate per proxy, a service address
 outside the VMID range, re-pointing `proxy.<domain>` and the five policies.
 
