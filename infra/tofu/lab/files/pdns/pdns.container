@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 
 [Container]
 ContainerName=pdns
-Image=docker.io/powerdns/pdns-auth-50:5.0.8
+Image=docker.io/powerdns/pdns-auth-50:5.0.10
 # Host networking: pdns binds the VM's own address (local-address in homelab.conf),
 # which leaves systemd-resolved's 127.0.0.53 stub alone.
 Network=host
