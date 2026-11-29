@@ -169,7 +169,7 @@ _nginx_vhosts_apps:
     upstream_servers:
       # Public alias intentionally differs from the VM hostname (homeassistant)
       # to avoid colliding with the VM's own DHCP-registered DNS name.
-      - "homeassistant.{{ homelab_domain }}:8123"
+      - "homeassistant.{{ lab_dns_zone }}:8123"
 
   - name: homepage
     server_name: "home.{{ homelab_domain }}"

@@ -64,26 +64,27 @@ module "dns01" {
 # One record per lab VM (add each new VM here).
 resource "dns_a_record_set" "bootc" {
   for_each = {
-    dns01       = module.dns01.ip
-    ns1         = module.dns01.ip
-    canary01    = module.canary01.ip
-    ittools     = module.ittools.ip
-    aptcache01  = module.aptcache01.ip
-    authentik   = module.authentik.ip
-    upsmon01    = module.upsmon01.ip
-    tsrouter01  = module.tsrouter["tsrouter01"].ip
-    tsrouter02  = module.tsrouter["tsrouter02"].ip
-    garage-apps = module.garage_apps.ip
-    obs01       = module.obs01.ip
-    obs02       = module.obs02.ip
-    obs03       = module.obs03.ip
-    proxy01     = module.proxy["proxy01"].ip
-    searxng     = module.searxng.ip
-    homepage    = module.homepage.ip
-    actual      = module.actual.ip
-    freshrss    = module.freshrss.ip
-    mealie      = module.mealie.ip
-    anamnesis   = module.anamnesis.ip
+    dns01         = module.dns01.ip
+    ns1           = module.dns01.ip
+    canary01      = module.canary01.ip
+    ittools       = module.ittools.ip
+    aptcache01    = module.aptcache01.ip
+    authentik     = module.authentik.ip
+    upsmon01      = module.upsmon01.ip
+    tsrouter01    = module.tsrouter["tsrouter01"].ip
+    tsrouter02    = module.tsrouter["tsrouter02"].ip
+    garage-apps   = module.garage_apps.ip
+    obs01         = module.obs01.ip
+    obs02         = module.obs02.ip
+    obs03         = module.obs03.ip
+    proxy01       = module.proxy["proxy01"].ip
+    searxng       = module.searxng.ip
+    homepage      = module.homepage.ip
+    actual        = module.actual.ip
+    freshrss      = module.freshrss.ip
+    mealie        = module.mealie.ip
+    anamnesis     = module.anamnesis.ip
+    homeassistant = module.homeassistant.ip
   }
 
   zone      = "${local.zone}."

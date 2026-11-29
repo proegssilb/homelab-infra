@@ -1,0 +1,25 @@
+# Quadlet: Zigbee2MQTT, talking to the LAN-attached Zigbee coordinator over TCP (no USB, so the
+# VM can HA-migrate freely) and to the local broker. configuration.yaml is written by ha-setup.
+[Unit]
+Description=Zigbee2MQTT
+Wants=network-online.target mosquitto.service
+After=network-online.target mosquitto.service
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=zigbee2mqtt
+Image=${image}
+Network=host
+Volume=${data_dir}/zigbee2mqtt:/app/data
+# The bootc VMs have no /etc/localtime (UTC); the old host was on UTC too.
+Environment=TZ=UTC
+# configuration.yaml is always written by the push; never start the first-run wizard.
+Environment=Z2M_ONBOARD_NO_SERVER=1
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

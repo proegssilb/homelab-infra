@@ -68,23 +68,24 @@ resource "proxmox_virtual_environment_pool" "la_prod" {
 # canary01 isn't here: it's the VM the rollback test breaks.
 locals {
   ha_vms = {
-    dns01       = module.dns01.vmid
-    ittools     = module.ittools.vmid
-    aptcache01  = module.aptcache01.vmid
-    authentik   = module.authentik.vmid
-    garage-apps = module.garage_apps.vmid
-    obs01       = module.obs01.vmid
-    obs02       = module.obs02.vmid
-    obs03       = module.obs03.vmid
-    tsrouter01  = module.tsrouter["tsrouter01"].vmid
-    tsrouter02  = module.tsrouter["tsrouter02"].vmid
-    proxy01     = module.proxy["proxy01"].vmid
-    searxng     = module.searxng.vmid
-    homepage    = module.homepage.vmid
-    actual      = module.actual.vmid
-    freshrss    = module.freshrss.vmid
-    mealie      = module.mealie.vmid
-    anamnesis   = module.anamnesis.vmid
+    dns01         = module.dns01.vmid
+    ittools       = module.ittools.vmid
+    aptcache01    = module.aptcache01.vmid
+    authentik     = module.authentik.vmid
+    garage-apps   = module.garage_apps.vmid
+    obs01         = module.obs01.vmid
+    obs02         = module.obs02.vmid
+    obs03         = module.obs03.vmid
+    tsrouter01    = module.tsrouter["tsrouter01"].vmid
+    tsrouter02    = module.tsrouter["tsrouter02"].vmid
+    proxy01       = module.proxy["proxy01"].vmid
+    searxng       = module.searxng.vmid
+    homepage      = module.homepage.vmid
+    actual        = module.actual.vmid
+    freshrss      = module.freshrss.vmid
+    mealie        = module.mealie.vmid
+    anamnesis     = module.anamnesis.vmid
+    homeassistant = module.homeassistant.vmid
   }
 }
 
@@ -93,5 +94,5 @@ resource "proxmox_haresource" "vm" {
   resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual, module.freshrss, module.mealie, module.anamnesis]
+  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual, module.freshrss, module.mealie, module.anamnesis, module.homeassistant]
 }

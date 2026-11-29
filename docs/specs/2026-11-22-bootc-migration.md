@@ -204,9 +204,9 @@ Phase 1 steps 4–6 (2026-11-24/25), done:
 channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
-migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155, homeassistant .160,
+migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155,
 coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161,
-actual's .158, freshrss' .154, mealie's .153 and anamnesis' .159 already removed). Found on the
+actual's .158, freshrss' .154, mealie's .153, anamnesis' .159 and homeassistant's .160 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -529,6 +529,21 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    (`lxcs = {}`); the `lxc` module goes in Phase 6 cleanup.
 5. **homeassistant**: four containers (HA, Zigbee2MQTT, Mosquitto, unbound), recorder on pg01, the
    Zigbee policy re-pointed to `.114`.
+   **Done 2026-11-29** (about 18:28–18:35 UTC): `.114`, `:stable`, HA, `ha-prod`, data disk untouched.
+   Four Quadlets on the host network: HA 2026.11.0, Zigbee2MQTT 2.14.3, Mosquitto 2.1.2, and
+   unbound from a new `images/apps/unbound` (Debian's, as the old host had). The push stops HA and
+   Z2M and runs `ha-setup.py` (pushed): config files onto the disk, `secrets.yaml` and Z2M's config
+   from seven Bitwarden items staged in `/run`, pinned hass-oidc-auth (sha256), the `.storage/http`
+   proxy keys, first-run MQTT entry; tested in a container on a fresh and an existing disk first.
+   No HACS: HA's built-in marketplace replaced it (it owns smart_irrigation's updates), so the
+   push touches no other custom component. Proxy trust narrowed from the Lab /24 to proxy01's
+   `.200/32`. UniFi "Lab: Home Assistant -> Zigbee" moved to `.114` (both addresses during the
+   switch). Found on the way: bootc VMs have no `/etc/localtime` (UTC), so a Quadlet can't
+   bind-mount it; `TZ=UTC` instead. And Podman's default capabilities lack Docker's NET_RAW, which
+   HA's DHCP discovery needs (`AddCapability=NET_RAW`; a Docker app moving to Podman may need it). Checks: Z2M's config and `configuration.yaml` hash-identical
+   to the old disk's, Z2M resumed its network (1 device) and MQTT, the recorder on pg01, both
+   login providers through the proxy, probes and scrape jobs, greenboot, reboot test.
+
 6. **immich, database**: from pg01 to its own Postgres (Immich's published image, extensions
    checked), still on Debian.
 7. **immich, OS**: the swap; the 700G disk stays; `pg_dumps` on.

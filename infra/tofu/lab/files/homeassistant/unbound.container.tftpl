@@ -1,0 +1,20 @@
+# Quadlet: unbound, a loopback-only caching forwarder for the Home Assistant container
+# (images/apps/unbound, Debian's package). See unbound.conf for why HA needs it.
+[Unit]
+Description=unbound DNS cache for Home Assistant
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=unbound
+Image=${image}
+Network=host
+Volume=/etc/homeassistant/unbound.conf:/etc/unbound/unbound.conf:ro,z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

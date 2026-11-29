@@ -1,0 +1,27 @@
+# Written by Tofu (tofu/lab/homeassistant.tf), copied into place by ha-setup on the push.
+#
+# UI-managed state (integrations, dashboards, users) lives in .storage/, and
+# automations/scripts/scenes in their own files, so this file stays static.
+
+default_config:
+
+# No http: block — since 2026.x HA keeps HTTP settings in .storage/http and
+# ignores YAML after a one-shot migration. Reverse-proxy trust is managed in
+# that store by ha-setup.
+
+recorder:
+  db_url: !secret recorder_db_url
+
+# Authentik SSO (custom_components/auth_oidc, installed by ha-setup). No
+# auth_providers override, so HA's own login remains available as break-glass.
+auth_oidc:
+  client_id: homeassistant
+  client_secret: !secret oidc_client_secret
+  discovery_url: "https://auth.${domain}/application/o/homeassistant/.well-known/openid-configuration"
+  display_name: Authentik
+  roles:
+    admin: homeassistant-admins
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

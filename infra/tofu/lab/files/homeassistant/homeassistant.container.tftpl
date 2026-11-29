@@ -1,0 +1,30 @@
+# Quadlet: Home Assistant, behind proxy01 as ha.<domain>. Host networking (mDNS/SSDP discovery,
+# and the loopback-only Mosquitto broker). Config on the data disk, written by ha-setup on the
+# push; it resolves through the local unbound cache (resolv.conf points at 127.0.0.1).
+[Unit]
+Description=Home Assistant
+Wants=network-online.target unbound.service mosquitto.service
+After=network-online.target unbound.service mosquitto.service
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=homeassistant
+Image=${image}
+Network=host
+Volume=${data_dir}/config:/config
+Volume=${data_dir}/resolv.conf:/etc/resolv.conf:ro
+# The bootc VMs have no /etc/localtime (UTC); the old host was on UTC too.
+Environment=TZ=UTC
+# DHCP discovery (aiodhcpwatcher) sniffs DHCP packets: NET_RAW, which Docker granted by default
+# and Podman doesn't. No NET_ADMIN (Bluetooth management): the VM has no adapter.
+AddCapability=NET_RAW
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

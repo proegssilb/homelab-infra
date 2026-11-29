@@ -1,0 +1,20 @@
+# Quadlet: Mosquitto, loopback-only and anonymous (its only clients are Home Assistant and
+# Zigbee2MQTT on this VM, host networking). The image runs the broker as 1883:1883.
+[Unit]
+Description=Mosquitto MQTT broker
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=mosquitto
+Image=${image}
+Network=host
+Volume=${data_dir}/mosquitto/config:/mosquitto/config:ro
+Volume=${data_dir}/mosquitto/data:/mosquitto/data
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

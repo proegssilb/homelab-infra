@@ -39,9 +39,7 @@ locals {
 
     # ittools (112) moved to tofu/lab as a bootc VM (Phase 2 pilot).
 
-    # Home automation — Home Assistant Container + Zigbee2MQTT/Mosquitto (recorder on pg01, OIDC via Authentik).
-    # Zigbee radio is the LAN-attached network coordinator; no USB passthrough, so the VM can HA-migrate freely.
-    homeassistant = { vmid = 114, cores = 2, memory = 4096, node = "pxmx03", tags = ["observe", "pets", "homeassistant_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # homeassistant (114) moved to tofu/lab as a bootc VM (Phase 4).
 
     # homepage (115) moved to tofu/lab as a bootc VM (Phase 4).
 
