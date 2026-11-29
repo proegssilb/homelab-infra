@@ -1,0 +1,14 @@
+# unbound for homeassistant (bootc VM, tofu/lab/homeassistant.tf): a loopback-only caching
+# forwarder for the Home Assistant container, which the old Debian VM ran from Debian's
+# package. Same package here. The whole config comes from Tofu's push as a bind mount
+# (/etc/unbound/unbound.conf); it runs in the foreground and drops to the unbound user.
+FROM docker.io/library/debian:trixie-slim
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends unbound \
+    && rm -rf /var/lib/apt/lists/*
+
+ENTRYPOINT ["/usr/sbin/unbound", "-d", "-p", "-c", "/etc/unbound/unbound.conf"]
+
+LABEL org.opencontainers.image.title="unbound" \
+      org.opencontainers.image.description="Caching DNS forwarder for Home Assistant (homeassistant)"
