@@ -28,10 +28,7 @@ locals {
     # Git forge — Forgejo (mirrors to Codeberg; backed up via Proxmox VM snapshots)
     forgejo = { vmid = 106, cores = 4, memory = 8192, disk_size = 50, node = "pxmx04", tags = ["observe", "pets", "forgejo_app"], data_disks = [{ size = 100, datastore = "ceph-hdd-pool" }], ha = true, backup = true }
 
-    # Personal finance tracker — Actual Budget (file-based storage, OIDC via Authentik)
-    # VM hostname is "actual" (not "budget") so it doesn't collide with the
-    # public vhost alias budget.{{ homelab_domain }} — see nginx vhosts_apps.yml.
-    actual = { vmid = 107, cores = 1, memory = 1024, node = "pxmx01", tags = ["observe", "pets", "budget_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # actual (107) moved to tofu/lab as a bootc VM (Phase 4).
 
     # Recipe manager — Mealie (PostgreSQL on pg01, OIDC via Authentik)
     mealie = { vmid = 108, cores = 2, memory = 2048, disk_size = 40, node = "pxmx02", tags = ["observe", "pets", "mealie_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }

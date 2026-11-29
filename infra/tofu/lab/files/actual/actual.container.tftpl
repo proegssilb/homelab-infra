@@ -1,0 +1,27 @@
+# Quadlet: Actual Budget, behind proxy01 as budget.<domain>. Budget files on the data disk;
+# OIDC client secret is a Podman secret from Bitwarden.
+[Unit]
+Description=Actual Budget
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=actual
+Image=${image}
+PublishPort=5006:5006
+Volume=${data_dir}/data:/data
+Environment=ACTUAL_OPENID_DISCOVERY_URL=https://auth.${domain}/application/o/budget/.well-known/openid-configuration
+Environment=ACTUAL_OPENID_CLIENT_ID=budget
+Environment=ACTUAL_OPENID_SERVER_HOSTNAME=https://budget.${domain}
+Environment=ACTUAL_OPENID_ENFORCE=true
+Secret=actual-oidc-secret,type=env,target=ACTUAL_OPENID_CLIENT_SECRET
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

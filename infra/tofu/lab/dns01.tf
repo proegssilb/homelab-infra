@@ -80,6 +80,7 @@ resource "dns_a_record_set" "bootc" {
     proxy01     = module.proxy["proxy01"].ip
     searxng     = module.searxng.ip
     homepage    = module.homepage.ip
+    actual      = module.actual.ip
   }
 
   zone      = "${local.zone}."

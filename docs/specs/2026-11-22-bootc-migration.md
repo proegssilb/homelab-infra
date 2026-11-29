@@ -204,10 +204,10 @@ Phase 1 steps 4–6 (2026-11-24/25), done:
 channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
-migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, actual .158, mealie .153,
+migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, mealie .153,
 freshrss .154, immich .155, anamnesis .159, homeassistant .160,
-coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156 and homepage's
-.161 already removed). Found on the
+coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161
+and actual's .158 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -500,6 +500,12 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    homepage's groups through the proxy, greenboot, reboot test, no-op plans. searxng's limiter is
    unchanged and answers bare `curl` with 429 by design; test with browser headers or a POST.
 2. **actual**: first real data (files on its disk, no database).
+   **Done 2026-11-29** (about 17:30 UTC): `.107`, `:stable`, HA, `ha-prod` pool, image pinned to
+   `26.11.0` (the digest `:latest` was running). The Ansible-era whole-disk ext4 came over untouched
+   (prepare-disk saw a filesystem and left it), mounted at `/var/lib/actual`; the container still
+   mounts its `data/` subdirectory, so no file moved. The role's leftover `docker-compose.yml` at the
+   disk root was deleted after verification. Checks: health, OpenID still the only login method, the
+   budget probe and scrape jobs, greenboot, reboot test, no-op plans.
 3. **freshrss**, then **mealie**: the pg01-client pattern (DB password from Bitwarden,
    `pg01.<lab zone>`, Authentik login).
 4. **anamnesis**: LXC -> VM with the same VMID (like proxy01), ghcr 1.8.1 image, settings from

@@ -55,9 +55,9 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      # Backend VM is named "actual" (renamed from "budget") so the public
-      # alias below doesn't collide with the VM's own DHCP-registered DNS name.
-      - "actual.{{ homelab_domain }}:5006"
+      # Backend VM is named "actual", not "budget", so its name never collides
+      # with the public alias.
+      - "actual.{{ lab_dns_zone }}:5006"
 
   - name: mealie
     server_name: "meals.{{ homelab_domain }}"
