@@ -31,3 +31,6 @@ freshrss_default_user = "your-authentik-username"
 
 # The Authentik user Anamnesis makes its first admin.
 anamnesis_bootstrap_admin = "your-authentik-username"
+
+# pg01's nightly dumps go to this NFS export on the backup NAS (pg01.tf).
+pg01_backup_nfs = { server = "nas.example.com", path = "/srv/pg-backups" }

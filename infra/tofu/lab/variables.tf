@@ -79,3 +79,15 @@ variable "anamnesis_bootstrap_admin" {
   description = "ANAMNESIS_BOOTSTRAP_ADMIN: the Authentik user Anamnesis makes its first admin (only acts on a database without one)."
   type        = string
 }
+
+variable "pg01_backup_nfs" {
+  description = "NFS share on the backup NAS for pg01's nightly dumps (pg01.tf): server name and export path. Site-specific, so it lives in the gitignored tfvars."
+  type = object({
+    server = string
+    path   = string
+  })
+  validation {
+    condition     = !strcontains(var.pg01_backup_nfs.server, "{{") && !strcontains(var.pg01_backup_nfs.path, "{{")
+    error_message = "pg01_backup_nfs holds a literal value: no Ansible {{ placeholders }} (Tofu doesn't expand them)."
+  }
+}

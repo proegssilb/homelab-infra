@@ -578,6 +578,18 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    (no in-place swap: nothing to keep).
 10. **pg01**: one outage for its four clients (immich left in step 6): dump, swap, NFS backup mount,
     the CNAME becomes an A record, the NFS policy and the NAS export re-pointed, `pg_dumps` to the share.
+    Done 2026-11-29 (`tofu/lab/pg01.tf`): the data moved by dump/restore into a fresh cluster in the
+    official `postgres:17.12` image (same minor as Debian's; all databases `C.UTF-8`), in place on
+    VM 221 with its data disk. Clients were cut off by `ALTER ROLE <app> NOLOGIN` (not
+    `ALLOW_CONNECTIONS false`, which also locks out the superuser and so the dump), final `pg_dump
+    -Fc` per database, exact `count(*)` on all 118 tables identical after the restore. Database
+    outage 21:37–21:51Z, plus ~5 min while the gateway's resolver held a negative answer for
+    `pg01.<lab zone>`: the CNAME was destroyed before the A record existed, and the zone's SOA
+    minimum is 300 s. Next time create the new record first, or lower the SOA minimum beforehand.
+    The NAS export already allowed the whole lab subnet (no change there); the UniFi NFS policy now
+    pins `.221`. `.85` was a plain DHCP lease (no reservation). Roles and databases come from
+    Bitwarden on every push, so a fresh bootstrap gets empty databases; TLS stays on (self-signed,
+    made once); the superuser is refused over TCP. Phase 4 complete.
 
 **5. High stakes**: forgejo (106; hosts the registry, so VMs can't update while it's down),
 runner01 (118), coderdb (120), coder (116), egress01 (117), mcpgw (119).

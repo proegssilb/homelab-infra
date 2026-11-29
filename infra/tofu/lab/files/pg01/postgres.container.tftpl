@@ -1,0 +1,37 @@
+# Quadlet: the shared PostgreSQL (official image) for mealie, freshrss, anamnesis and
+# homeassistant. Host network, so pg_hba sees the clients' real addresses; nothing else runs on
+# this VM. Data on the SSD data disk; config, pg_hba and the TLS pair are pushed (config_file
+# outside PGDATA, so the image's own postgresql.conf and pg_hba.conf are never read).
+[Unit]
+Description=PostgreSQL
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=postgres
+Image=${image}
+Network=host
+Volume=${data_dir}/data:/var/lib/postgresql/data
+Volume=${data_dir}/tls:/etc/postgresql/tls:ro
+Volume=/etc/pg01/postgresql.conf:/etc/postgresql/postgresql.conf:ro,z
+Volume=/etc/pg01/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro,z
+Volume=/etc/pg01/pg_ident.conf:/etc/postgresql/pg_ident.conf:ro,z
+Environment=TZ=UTC
+Environment="POSTGRES_INITDB_ARGS=--locale=C.UTF-8 --encoding=UTF8 --data-checksums"
+# The image wants a superuser password or this; it only shapes the pg_hba.conf inside PGDATA,
+# which the server never reads (hba_file points at the pushed one). postgres stays
+# passwordless: local socket only, refused over TCP.
+Environment=POSTGRES_HOST_AUTH_METHOD=trust
+# dynamic_shared_memory_type=posix uses /dev/shm (parallel queries).
+ShmSize=1g
+Exec=postgres -c config_file=/etc/postgresql/postgresql.conf
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

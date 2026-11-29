@@ -107,13 +107,6 @@
   roles:
     - forgejo_runner
 
-- name: PostgreSQL — shared database server
-  hosts: postgres_primary
-  become: true
-  gather_facts: true
-  roles:
-    - postgresql
-
 - name: Actual Budget — personal finance
   hosts: budget_app
   become: true

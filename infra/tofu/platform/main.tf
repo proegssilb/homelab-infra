@@ -18,8 +18,7 @@ locals {
 
     # Identity provider — Authentik
 
-    # Shared PostgreSQL — all pet apps connect here
-    pg01 = { vmid = 221, cores = 4, memory = 8192, tags = ["platform", "postgres_primary", "observe"], node = "pxmx03", data_disks = [{ size = 40, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # pg01 (221) moved to tofu/lab as a bootc VM (Phase 4, step 10).
 
     # aptcache01 (230), upsmon01 (213) and garage-apps (222) moved to tofu/lab as bootc VMs (Phase 3).
     # upsmon01's USB mapping stays here (ups_usb.tf); tofu/lab refers to it by name.
