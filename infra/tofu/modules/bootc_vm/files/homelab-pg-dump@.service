@@ -1,0 +1,13 @@
+# Logical dump of Postgres container %i (modules/bootc_vm, var.pg_dumps; script and
+# settings pushed to /etc/homelab). A failure leaves the success metric stale, which
+# PostgresBackupStale reports after 36 h.
+[Unit]
+Description=Dump the Postgres databases in container %i
+Wants=network-online.target
+After=network-online.target %i.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/homelab/pg-dump %i
+Nice=10
+IOSchedulingClass=idle

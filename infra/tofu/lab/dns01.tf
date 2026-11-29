@@ -87,3 +87,16 @@ resource "dns_a_record_set" "bootc" {
 
   depends_on = [module.dns01]
 }
+
+# pg01 is still the old platform VM (UniFi DHCP name), and migrates last in Phase 4. Its
+# lab-zone name exists from now on, so apps migrated before it point at pg01.<lab zone>
+# from the start; pg01's own migration turns this into an A record in the set above and
+# no client needs a re-push. Short TTL for that switch.
+resource "dns_cname_record" "pg01_legacy" {
+  zone  = "${local.zone}."
+  name  = "pg01"
+  cname = "pg01.${var.domain}."
+  ttl   = 60
+
+  depends_on = [module.dns01]
+}

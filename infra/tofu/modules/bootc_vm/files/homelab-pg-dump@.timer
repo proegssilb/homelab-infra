@@ -1,0 +1,12 @@
+# Nightly, ahead of the update windows (03:00/04:00), like pg01's old pg-backup.timer.
+# A dump on a data disk reaches the backup NAS with the VM's next vzdump.
+[Unit]
+Description=Nightly dump of Postgres container %i
+
+[Timer]
+OnCalendar=*-*-* 02:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

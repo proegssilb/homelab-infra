@@ -440,6 +440,72 @@ mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data
 disk on `ceph-hdd-pool`.
 
+Prep, 2026-11-29 (read-only survey of the running apps; nothing migrated):
+- **Where state lives.** Every Docker app keeps its state in bind mounts under `/opt/<app>` on its
+  `scsi2` data disk; the named volumes are only caches and logs (searxng's cache, mosquitto's log,
+  immich's two, all a few KiB), so nothing hides in `/var/lib/docker`. Exceptions: homepage has no
+  data disk and needs none (its config is rendered from the inventory and the vhost lists, so the
+  bootc VM renders it in Tofu); nextcloud has everything on its OS disk (`/opt/nextcloud`: `html`
+  2.6G, mostly Nextcloud's own code and apps; its Postgres 70M; redis; the user files are only 42M,
+  in `html/data`); anamnesis keeps **nothing** locally (`/var/lib/anamnesis` is empty: data in pg01,
+  blobs in garage-apps), only its settings file.
+- **Images.** All from docker.io / ghcr.io, which aptcache01's Zot caches. Floating tags get pinned to
+  what runs now, at each cutover: actual (`:latest`, runs 26.11.0), freshrss (`:latest`, 1.30.4),
+  mealie (`:latest`, v3.30.0), immich (`:release`, v3.4.0), and the redis/valkey sidecars.
+- **anamnesis image.** Upstream publishes one: its Forgejo release workflow pushes
+  `code.<domain>/minifig/anamnesis`, the GitHub mirror's pushes `ghcr.io/proegssilb/anamnesis`. The
+  Forgejo registry only has images from 1.8.2-rc.2 on; the LXC runs 1.8.1, which ghcr has
+  (amd64 + arm64, index `sha256:e1533520a6b5ea6aa479194eed71f922c336b2b6086fc344e7154d3ff9191c16`).
+  Decision (user): migrate on ghcr's 1.8.1 pinned by digest; image consumption from GitHub is fine,
+  but the IaC must not assume every future release reaches GitHub promptly, so the image is one local
+  in its .tf, and from the next stable release it moves to the Forgejo registry (preferred source).
+  Cutting 1.8.2 or re-running 1.8.1's release isn't supervision-free, so it isn't part of Phase 4.
+- **Nextcloud disks** (user): app state and bulk files on separate data disks: `scsi2` on
+  `ceph-ssd-pool` (`html` minus `data`, Postgres, redis), `scsi3` on `ceph-hdd-pool` (user files; its
+  `datadirectory` moves out of `html` to that mount). Added and filled while still on Debian, then
+  the OS swap.
+- **Database dumps.** `modules/bootc_vm` has `pg_dumps` (files `pg-dump`, `homelab-pg-dump@`): nightly
+  at 02:00, per Postgres container, `pg_dump -Fc` of every database plus the roles
+  (`pg_dumpall --globals-only`, needed first on a fresh server), 14 days kept, and the same
+  `pg_backup_last_success_timestamp_seconds` metric `PostgresBackupStale` reads (label `container`).
+  Tested locally (dump, restore into a fresh server, retention, failure leaves the metric alone).
+  Consumers: immich's and nextcloud's own Postgres onto their data disks, pg01 onto its NFS share.
+  authentik's Postgres has no logical dump today (vzdump only): enable it there too, as a separate push.
+- **pg01's name.** Clients use `pg01.<domain>` (its UniFi DHCP name), which goes away when pg01
+  moves to `.221`. dns01 now has `pg01.<lab zone>` as a CNAME to it (`dns_cname_record.pg01_legacy`,
+  not applied yet): migrated apps use the lab-zone name from the start, and pg01's cutover turns the
+  CNAME into an A record without re-pushing its clients. pg_hba allows the Lab subnet, so the new
+  `.VMID` addresses need no change there.
+- **Addresses that move** (DHCP reservation -> `.VMID`; each reservation deleted at its cutover):
+  searxng .156, homepage .161, actual .158, freshrss .154, mealie .153, anamnesis .159,
+  homeassistant .160, immich .155, nextcloud .148, pg01 .85. Pinned by address: UniFi
+  "Lab: Home Assistant -> Zigbee" (source `.160`) and the backup-NAS NFS policy (`.85` for pg01,
+  plus `.155`, immich's, left from its NFS library, which is off: drop it), and the NFS export on
+  the backup NAS for pg01's backup share (set on the appliance). The proxy vhosts reach the apps by their UniFi
+  names (`<app>.<domain>`); each cutover switches its upstream to `<app>.<lab zone>`.
+- **Open before the first cutover:** `just vault-to-bitwarden` check (Bitwarden didn't unlock this
+  session), plus a Bitwarden item per anamnesis setting that's a secret.
+
+Steps (each cutover: write, read-only plan, vzdump, `reinstall-os.py --migrate`, `state rm` in pets,
+import in lab, re-point names/policies, verify against a before-snapshot, reboot test, docs):
+1. **searxng + homepage** together: the two with nothing to keep (searxng's disk is config only;
+   homepage has none, `--stateless`). Proves the pets -> lab handoff on low-stakes VMs, and homepage's
+   rendered config (its role's inputs, incl. the vhost lists, read by Tofu).
+2. **actual**: first real data (files on its disk, no database).
+3. **freshrss**, then **mealie**: the pg01-client pattern (DB password from Bitwarden,
+   `pg01.<lab zone>`, Authentik login).
+4. **anamnesis**: LXC -> VM with the same VMID (like proxy01), ghcr 1.8.1 image, settings from
+   Bitwarden, no data disk, no data copy.
+5. **homeassistant**: four containers (HA, Zigbee2MQTT, Mosquitto, unbound), recorder on pg01, the
+   Zigbee policy re-pointed to `.114`.
+6. **immich, database**: from pg01 to its own Postgres (Immich's published image, extensions
+   checked), still on Debian.
+7. **immich, OS**: the swap; the 700G disk stays; `pg_dumps` on.
+8. **nextcloud, disks**: add both disks, copy state and files, run from them, still on Debian.
+9. **nextcloud, OS**: the swap; `pg_dumps` on.
+10. **pg01**: one outage for its four clients (immich has left): dump, swap, NFS backup mount,
+    the CNAME becomes an A record, the NFS policy and the NAS export re-pointed, `pg_dumps` to the share.
+
 **5. High stakes**: forgejo (106; hosts the registry, so VMs can't update while it's down),
 runner01 (118), coderdb (120), coder (116), egress01 (117), mcpgw (119).
 
@@ -469,3 +535,4 @@ templates 901/902, rewrite CLAUDE.md's architecture section.
     and proxy01 (Let's Encrypt certs): LXC → VM needs its own plan per container.
   - pg01 also mounts its NFS backup share; its bootc VM needs that mount.
   - Docker volumes under `/var/lib/docker` may hold app state on any of these; check per VM.
+    Done for Phase 4 (2026-11-29, see its prep notes): only caches and logs.

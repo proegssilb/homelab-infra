@@ -174,6 +174,36 @@ variable "files" {
   }
 }
 
+variable "pg_dumps" {
+  description = <<-EOT
+    Postgres containers to dump nightly (files/pg-dump: pg_dump -Fc per database plus the roles,
+    into dest; metric pg_backup_last_success_timestamp_seconds for PostgresBackupStale). Each:
+    container = the Quadlet's container name (podman exec target; its unit is <container>.service),
+    dest = a directory on a data disk or the NFS backup share, keep_days, user = the superuser
+    the container trusts on its local socket.
+  EOT
+  type = list(object({
+    container = string
+    dest      = string
+    keep_days = optional(number, 14)
+    user      = optional(string, "postgres")
+  }))
+  default = []
+
+  validation {
+    condition     = alltrue([for d in var.pg_dumps : can(regex("^[a-z0-9][a-z0-9_-]*$", d.container))])
+    error_message = "pg_dumps[*].container must be a plain container name ([a-z0-9_-])."
+  }
+  validation {
+    condition     = alltrue([for d in var.pg_dumps : can(regex("^/var/[a-z0-9_]+(/[a-z0-9_-]+)*$", d.dest))])
+    error_message = "pg_dumps[*].dest must be a path under /var ([a-z0-9_-] components)."
+  }
+  validation {
+    condition     = alltrue([for d in var.pg_dumps : d.keep_days >= 1 && can(regex("^[a-z_][a-z0-9_]*$", d.user))])
+    error_message = "pg_dumps[*].keep_days must be >= 1 and user a plain role name."
+  }
+}
+
 variable "pool_id" {
   description = "Proxmox pool for backups (ha-prod / la-prod, tofu/lab main.tf), or null. VMs with data disks need one: vzdump jobs target pools."
   type        = string

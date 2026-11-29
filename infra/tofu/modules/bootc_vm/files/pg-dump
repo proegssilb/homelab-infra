@@ -1,0 +1,53 @@
+# Nightly logical dump of a Postgres container (modules/bootc_vm, var.pg_dumps).
+# Run by homelab-pg-dump@<container>.service as `bash /etc/homelab/pg-dump <container>`
+# (/usr is read-only, so it lives in /etc like prepare-disk).
+#
+# Settings come from /etc/homelab/pg-dump.d/<container>.env: DEST (directory, created
+# 0700 root), KEEP_DAYS, PGUSER. Per run, into DEST:
+#   <db>/<date>.dump        pg_dump -Fc of every database that accepts connections
+#   _globals/<date>.sql     roles and their password hashes (pg_dumpall --globals-only),
+#                           which a restore onto a fresh server needs first
+# Each file is written to .tmp and renamed, so a half-written dump never looks complete.
+# Only after every dump succeeds does it record pg_backup_last_success_timestamp_seconds
+# (alert PostgresBackupStale, same metric as the Debian hosts' pg-backup.service).
+set -euo pipefail
+
+ctr=${1:?usage: pg-dump <container>}
+conf=${PG_DUMP_CONF:-/etc/homelab/pg-dump.d/$ctr.env}
+# shellcheck source=/dev/null
+. "$conf"
+: "${DEST:?DEST not set in $conf}" "${KEEP_DAYS:=14}" "${PGUSER:=postgres}"
+textfile_dir=${TEXTFILE_DIR:-/var/lib/prometheus/node-exporter}
+date=$(date -u +%Y-%m-%d)
+umask 077
+
+pg() { podman exec "$ctr" "$@"; }
+
+write() { # write <file> <command...>: stdout of the command into file, atomically
+  local out=$1
+  shift
+  "$@" >"$out.tmp"
+  mv "$out.tmp" "$out"
+}
+
+mkdir -p "$DEST/_globals"
+write "$DEST/_globals/$date.sql" pg pg_dumpall -U "$PGUSER" --globals-only
+
+mapfile -t dbs < <(pg psql -U "$PGUSER" -AtX -d postgres \
+  -c "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1")
+[ "${#dbs[@]}" -gt 0 ] || { echo "no databases found in $ctr" >&2; exit 1; }
+for db in "${dbs[@]}"; do
+  mkdir -p "$DEST/$db"
+  write "$DEST/$db/$date.dump" pg pg_dump -U "$PGUSER" -Fc "$db"
+  echo "dumped $db ($(du -h "$DEST/$db/$date.dump" | cut -f1))"
+done
+
+# Retention: only our own files, never anything else someone put in DEST.
+find "$DEST" -mindepth 2 -maxdepth 2 -type f \( -name '*.dump' -o -name '*.sql' -o -name '*.tmp' \) \
+  -mtime +"$KEEP_DAYS" -delete
+
+mkdir -p "$textfile_dir"
+prom="$textfile_dir/pg_backup_$ctr.prom"
+printf 'pg_backup_last_success_timestamp_seconds{container="%s"} %s\n' "$ctr" "$(date +%s)" >"$prom.tmp"
+chmod 0644 "$prom.tmp"
+mv "$prom.tmp" "$prom"

@@ -65,6 +65,32 @@ locals {
     },
   ]
 
+  # Nightly logical dumps of Postgres containers (var.pg_dumps): script and template
+  # units pushed like prepare-disk, one settings file and enabled timer per container.
+  pg_dump_files = length(var.pg_dumps) == 0 ? [] : concat(
+    [
+      { path = "/etc/homelab/pg-dump", source = "${path.module}/files/pg-dump", mode = "0644" },
+      {
+        path    = "/etc/systemd/system/homelab-pg-dump@.service"
+        content = file("${path.module}/files/homelab-pg-dump@.service")
+        mode    = "0644"
+      },
+      {
+        path    = "/etc/systemd/system/homelab-pg-dump@.timer"
+        content = file("${path.module}/files/homelab-pg-dump@.timer")
+        mode    = "0644"
+      },
+    ],
+    [for d in var.pg_dumps : {
+      path    = "/etc/homelab/pg-dump.d/${d.container}.env"
+      content = "DEST=${d.dest}\nKEEP_DAYS=${d.keep_days}\nPGUSER=${d.user}\n"
+      mode    = "0644"
+    }],
+  )
+  # After run_after_secrets, so the containers exist. A first enable doesn't fire
+  # the dump at once (Persistent= only catches up on a run it has missed).
+  pg_dump_run = [for d in var.pg_dumps : "systemctl enable --now homelab-pg-dump@${d.container}.timer"]
+
   # chown: hand the whole filesystem over once, then record it on the disk itself
   # (<mount>/.homelab-owner), so a push doesn't walk a big disk every time and an OS
   # reinstall doesn't repeat it. -xdev: never into a filesystem mounted below it.
@@ -145,7 +171,7 @@ locals {
     wait_seconds = 900
     # Inline files carry their content; source files carry a path and its hash (so
     # a changed file still changes the spec and re-runs the push).
-    files = [for f in concat(local.base_files, local.prepare_disk_files, local.mount_files, var.files) : {
+    files = [for f in concat(local.base_files, local.prepare_disk_files, local.mount_files, local.pg_dump_files, var.files) : {
       path        = f.path
       mode        = f.mode
       content_b64 = try(f.source, null) == null ? base64encode(f.content) : null
@@ -154,7 +180,7 @@ locals {
     }]
     run               = concat(local.base_run, var.run)
     secrets           = var.secrets
-    run_after_secrets = var.run_after_secrets
+    run_after_secrets = concat(var.run_after_secrets, local.pg_dump_run)
   })
 }
 

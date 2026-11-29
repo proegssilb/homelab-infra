@@ -287,6 +287,8 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
   mount them without `:Z`. A VM with data joins a backup pool (`pool_id`; `ha-prod`/`la-prod` live in
   `tofu/lab`, which bootstrap applies first): the nightly vzdump jobs target pools. Never remove
   `prevent_destroy` or lift protection casually.
+- Postgres in a container gets nightly logical dumps with `pg_dumps` (module input: `pg_dump -Fc` per database
+  plus the roles, onto a data disk or the NFS share; metric for `PostgresBackupStale`).
 - The image waits up to 10 min for the network (`homelab-wait-network`, before
   `network-online.target`); Quadlets use `RestartSec=10s` + `StartLimitIntervalSec=0`, and pushed
   greenboot checks wait up to 10 min and stay self-contained (no helper an older deployment lacks).
