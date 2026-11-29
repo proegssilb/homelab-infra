@@ -25,3 +25,6 @@ tsrouter_routes = ["10.0.1.0/24", "10.0.20.0/24"]
 # refuses unless it sets `access_deny: []` (Coder workspaces, AgentSvc).
 proxmox_ui_nodes   = ["pve01", "pve02"]
 proxy_default_deny = ["10.0.30.0/24", "10.0.31.0/24"]
+
+# Authentik username of the main FreshRSS reader (default user).
+freshrss_default_user = "your-authentik-username"

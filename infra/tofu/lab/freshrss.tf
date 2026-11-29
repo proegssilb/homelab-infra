@@ -13,8 +13,6 @@ locals {
   freshrss_data_dir = "/var/lib/freshrss"
   freshrss_files    = "${path.module}/files/freshrss"
   freshrss_db_host  = "pg01.${var.zone}"
-  # FreshRSS's default user (the one the install creates, and shown to anonymous visitors).
-  freshrss_default_user = "admin"
 }
 
 module "freshrss" {
@@ -65,14 +63,14 @@ module "freshrss" {
     { item = "freshrss/freshrss_oidc_client_secret", command = "tr -d '[:space:]' | podman secret create --replace freshrss-oidc-secret - >/dev/null" },
     {
       item    = "all/freshrss_db_pass"
-      command = "read -r p; printf -- '--api-enabled\\n--default-user ${local.freshrss_default_user}\\n--auth-type http_auth\\n--base-url https://rss.${var.domain}\\n--db-type pgsql\\n--db-host ${local.freshrss_db_host}\\n--db-base freshrss\\n--db-user freshrss\\n--db-password %s' \"$p\" | podman secret create --replace freshrss-install - >/dev/null"
+      command = "read -r p; printf -- '--api-enabled\\n--default-user ${var.freshrss_default_user}\\n--auth-type http_auth\\n--base-url https://rss.${var.domain}\\n--db-type pgsql\\n--db-host ${local.freshrss_db_host}\\n--db-base freshrss\\n--db-user freshrss\\n--db-password %s' \"$p\" | podman secret create --replace freshrss-install - >/dev/null"
     },
   ]
 
   run_after_secrets = [
     "systemctl restart freshrss.service",
     "for i in $(seq 60); do curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8080/api/greader.php && break; sleep 2; done; curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8080/api/greader.php",
-    "podman exec freshrss php cli/reconfigure.php --db-host ${local.freshrss_db_host} --auth-type http_auth >/dev/null",
+    "podman exec freshrss php cli/reconfigure.php --db-host ${local.freshrss_db_host} --auth-type http_auth --default-user ${var.freshrss_default_user} >/dev/null",
     "curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8080/api/greader.php",
   ]
 }

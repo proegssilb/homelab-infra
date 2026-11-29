@@ -65,3 +65,12 @@ variable "proxy_default_deny" {
   description = "Source CIDRs every proxy vhost refuses unless it sets `access_deny: []` (proxy.tf): the Coder workspaces' and agent support VMs' subnets."
   type        = list(string)
 }
+
+variable "freshrss_default_user" {
+  description = "FreshRSS's default user (shown to visitors who aren't logged in): the Authentik username of the main reader. Logins are SSO; this only picks whose public view is the default."
+  type        = string
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]{1,64}$", var.freshrss_default_user))
+    error_message = "A FreshRSS username: letters, digits, _ . - only."
+  }
+}
