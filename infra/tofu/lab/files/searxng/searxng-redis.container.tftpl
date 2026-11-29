@@ -1,0 +1,20 @@
+# Quadlet: Redis for SearXNG's rate limiter (on the searxng network, never published).
+# Memory only: no snapshots, no AOF, so it keeps nothing across restarts.
+[Unit]
+Description=Redis for SearXNG
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=searxng-redis
+Network=searxng.network
+Image=${image}
+Exec=redis-server --save "" --appendonly no
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

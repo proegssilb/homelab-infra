@@ -24,14 +24,16 @@ locals {
   proxy_files = "${path.module}/files/proxy"
 
   # The vhost lists, with their two placeholders filled in (homepage's Ansible role reads the
-  # same files and renders them itself). obs01 probes every vhost (obs01.tf).
+  # same files). obs01 probes every vhost (obs01.tf); homepage lists them, grouped by
+  # file (homepage.tf).
   proxy_vhost_files = ["platform", "apps", "observability"]
-  proxy_vhosts = flatten([for f in local.proxy_vhost_files :
+  proxy_vhosts_by_file = { for f in local.proxy_vhost_files : f =>
     yamldecode(replace(replace(
       file("${local.proxy_files}/vhosts_${f}.yml"),
       "{{ homelab_domain }}", var.domain),
     "{{ lab_dns_zone }}", var.zone))["_nginx_vhosts_${f}"]
-  ])
+  }
+  proxy_vhosts = flatten([for f in local.proxy_vhost_files : local.proxy_vhosts_by_file[f]])
   proxy_vhosts_base = [for v in local.proxy_vhosts : {
     name              = v.name
     server_name       = v.server_name

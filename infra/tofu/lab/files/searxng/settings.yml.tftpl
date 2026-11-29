@@ -1,0 +1,11 @@
+# Written by Tofu (tofu/lab/searxng.tf). The secret key comes from SEARXNG_SECRET.
+use_default_settings: true
+
+server:
+  base_url: "${base_url}"
+  limiter: true
+  image_proxy: true
+
+ui:
+  default_locale: en
+  default_theme: simple

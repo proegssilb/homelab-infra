@@ -1,0 +1,25 @@
+# Quadlet: SearXNG, behind proxy01 as search.<domain>. Settings are pushed to /etc/searxng
+# (the image's entrypoint hands settings.yml to its searxng user); the secret key is a
+# Podman secret from Bitwarden.
+[Unit]
+Description=SearXNG
+Wants=network-online.target searxng-redis.service
+After=network-online.target searxng-redis.service
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=searxng
+Network=searxng.network
+Image=${image}
+PublishPort=8080:8080
+Environment=SEARXNG_REDIS_URL=redis://searxng-redis:6379/0
+Secret=searxng-secret,type=env,target=SEARXNG_SECRET
+Volume=/etc/searxng:/etc/searxng:z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

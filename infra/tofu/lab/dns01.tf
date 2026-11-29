@@ -78,6 +78,8 @@ resource "dns_a_record_set" "bootc" {
     obs02       = module.obs02.ip
     obs03       = module.obs03.ip
     proxy01     = module.proxy["proxy01"].ip
+    searxng     = module.searxng.ip
+    homepage    = module.homepage.ip
   }
 
   zone      = "${local.zone}."

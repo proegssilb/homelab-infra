@@ -112,7 +112,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "searxng.{{ homelab_domain }}:8080"
+      - "searxng.{{ lab_dns_zone }}:8080"
 
   - name: ittools
     server_name: "tools.{{ homelab_domain }}"
@@ -179,7 +179,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "homepage.{{ homelab_domain }}:3000"
+      - "homepage.{{ lab_dns_zone }}:3000"
 
   - name: garage-apps-s3
     server_name: "s3.{{ homelab_domain }}"

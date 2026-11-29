@@ -1,0 +1,15 @@
+# Written by Tofu (tofu/lab/homepage.tf).
+title: Home
+theme: dark
+color: slate
+headerStyle: clean
+target: _self
+statusStyle: dot
+# Hotlinked from Unsplash (their guidelines ask for hotlinking over rehosting).
+# "Northern lights" by Jonatan Pie.
+background:
+  image: "https://images.unsplash.com/photo-1491466424936-e304919aada7?w=2560&q=80&auto=format&fit=crop"
+  brightness: 60
+cardBlur: sm
+hideVersion: true
+disableUpdateCheck: true

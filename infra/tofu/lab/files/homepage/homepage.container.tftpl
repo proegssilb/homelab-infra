@@ -1,0 +1,25 @@
+# Quadlet: Homepage, behind proxy01 as ${allowed_host}. Its config files are pushed to
+# /etc/homepage and mounted one by one, read-only: Homepage writes its logs and seeds any
+# config file it misses into /app/config, which stays inside the container.
+[Unit]
+Description=Homepage
+Wants=network-online.target
+After=network-online.target
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=homepage
+Image=${image}
+PublishPort=3000:3000
+Environment=HOMEPAGE_ALLOWED_HOSTS=${allowed_host}
+%{ for f in config_files ~}
+Volume=/etc/homepage/${f}:/app/config/${f}:ro,z
+%{ endfor ~}
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
