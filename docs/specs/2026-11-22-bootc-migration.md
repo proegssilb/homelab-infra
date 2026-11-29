@@ -546,10 +546,22 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
 
 6. **immich, database**: from pg01 to its own Postgres (Immich's published image, extensions
    checked), still on Debian.
-7. **immich, OS**: the swap; the 700G disk stays; `pg_dumps` on.
+   **Done 2026-11-29** (immich down about 18:58–19:01 UTC): Immich's
+   `postgres:17-vectorchord0.4.3-pgvector0.8.0` (pinned by digest; pgvector 0.8.0 exactly as on pg01,
+   PG 17.6 vs pg01's 17.12, same major) in the compose stack, on a new 20G SSD data disk (scsi3,
+   hot-plugged; photos stay on the 700G HDD disk). `DB_VECTOR_EXTENSION=pgvector`, so Immich doesn't
+   move itself to VectorChord. Dry run first into a scratch database while Immich ran on pg01, then
+   with immich-server/ML stopped (0 sessions on pg01): `pg_dump -Fc` streamed into
+   `pg_restore --no-owner --no-acl` (78 s, 433 MB), the same seven extensions and versions, and
+   **exact `count(*)` identical on all 85 tables** (e.g. 26768 assets, 181 albums, 602 people,
+   12697 faces), re-counted unchanged after Immich's first start (its migrations had nothing to do).
+   Rollback was pointing `immich_db_host` back at pg01, untouched. pg01's `immich` database stays
+   until confirmed, then goes. Found on the way: the role's floating `release` tag upgraded Immich
+   3.4.0 -> 3.4.2 (with migrations, on pg01) on the first run; now pinned (`v3.4.2`).
+7. **immich, OS**: the swap; the 700G and 20G disks stay; `pg_dumps` on.
 8. **nextcloud, disks**: add both disks, copy state and files, run from them, still on Debian.
 9. **nextcloud, OS**: the swap; `pg_dumps` on.
-10. **pg01**: one outage for its four clients (immich has left): dump, swap, NFS backup mount,
+10. **pg01**: one outage for its four clients (immich left in step 6): dump, swap, NFS backup mount,
     the CNAME becomes an A record, the NFS policy and the NAS export re-pointed, `pg_dumps` to the share.
 
 **5. High stakes**: forgejo (106; hosts the registry, so VMs can't update while it's down),

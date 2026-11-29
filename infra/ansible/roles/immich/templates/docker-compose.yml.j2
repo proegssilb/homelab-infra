@@ -16,6 +16,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      database:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:2283/api/server/ping || exit 1"]
       interval: 30s
@@ -30,6 +32,20 @@ services:
       - {{ immich_data_dir }}/model-cache:/cache
     env_file:
       - .env
+
+  # Immich's own PostgreSQL. DB_USERNAME is its superuser, as in Immich's own compose file
+  # (Immich manages its extensions on upgrades).
+  database:
+    image: {{ immich_db_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_DATABASE_NAME}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - {{ immich_db_dir }}/postgres:/var/lib/postgresql/data
+    shm_size: 128mb
 
   redis:
     image: docker.io/valkey/valkey:9

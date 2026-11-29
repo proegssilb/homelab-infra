@@ -21,6 +21,19 @@
     state: mounted
     opts: defaults,noatime
 
+- name: Create ext4 filesystem on database disk
+  community.general.filesystem:
+    fstype: ext4
+    dev: "{{ immich_db_disk }}"
+
+- name: Mount Immich database disk (PostgreSQL)
+  ansible.posix.mount:
+    path: "{{ immich_db_dir }}"
+    src: "{{ immich_db_disk }}"
+    fstype: ext4
+    state: mounted
+    opts: defaults,noatime
+
 - name: Create Immich subdirectories on data disk
   ansible.builtin.file:
     path: "{{ immich_data_dir }}/{{ item }}"
