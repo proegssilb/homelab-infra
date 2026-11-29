@@ -37,8 +37,8 @@ provider "proxmox" {
 provider "forgejo" {
   # host, api_token from FORGEJO_HOST/FORGEJO_API_TOKEN: the deploy-key proxy
   # on proxy01 and Coder's token for it — not a Forgejo token. The proxy holds
-  # the real one and passes only the deploy-key calls (see forgejo_keys in
-  # group_vars/proxy).
+  # the real one and passes only the deploy-key calls (see
+  # tofu/lab/files/proxy/forgejo-keys.conf.tftpl).
 }
 
 # ── Template variables (set by `coder templates push --variable`) ──────────────

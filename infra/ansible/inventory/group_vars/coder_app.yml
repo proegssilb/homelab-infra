@@ -12,7 +12,7 @@ coder_oidc_issuer_url: "https://auth.{{ homelab_domain }}/application/o/coder/"
 coder_proxmox_endpoint: "https://proxmox.{{ homelab_domain }}/"
 
 # Per-workspace Forgejo deploy keys, minted through proxy01's deploy-key proxy
-# (nginx_forgejo_keys in group_vars/proxy).
+# (tofu/lab/files/proxy/forgejo-keys.conf.tftpl).
 coder_forgejo_keys_url: "https://code.{{ homelab_domain }}:9443"
 # Shared with proxy01; vaulted once in group_vars/all/main.yml.
 coder_forgejo_keys_token: "{{ forgejo_keys_client_token }}"

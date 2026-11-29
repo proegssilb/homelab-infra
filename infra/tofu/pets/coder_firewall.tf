@@ -22,7 +22,7 @@
 
 # Peers by DNS name, resolved at plan time: firewall rules only take addresses,
 # and DNS (UniFi, leases keyed on the VMID-derived MAC) is where they live.
-# All are platform VMs, up before pets in `just bootstrap`. If one ever moves,
+# All are platform or lab VMs, up before pets in `just bootstrap`. If one ever moves,
 # re-apply pets. Names are the ones Coder and the lab actually use.
 data "dns_a_record_set" "coder_peer" {
   for_each = toset([
@@ -39,7 +39,7 @@ data "dns_a_record_set" "coder_peer" {
 
 locals {
   # Peers that have moved to bootc VMs (tofu/lab): static, named in the lab zone.
-  coder_peer_in_lab = ["aptcache01", "obs02"]
+  coder_peer_in_lab = ["aptcache01", "obs02", "proxy01"]
 
   coder_fw_vmid = module.vm["coder"].vmid
   coder_fw_node = local.vms.coder.node

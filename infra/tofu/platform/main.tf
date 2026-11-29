@@ -10,10 +10,8 @@
 #   backup     — assign to the ha-prod/la-prod pool for backups (default false); pool picked by the "ha" key
 
 locals {
-  lxcs = {
-    # Reverse proxy — single nginx LXC, Proxmox HA for auto-restart
-    proxy01 = { vmid = 200, cores = 1, memory = 512, tags = ["platform", "proxy", "observe"], node = "pxmx03", privileged = false, ha = true }
-  }
+  # proxy01 (200) moved to tofu/lab as a bootc VM (Phase 3); no LXCs left here.
+  lxcs = {}
 
   vms = {
     # Observability stack — Prometheus + Alertmanager + Loki + Grafana
@@ -63,11 +61,6 @@ module "lxc" {
   ansible_ssh_key  = var.ansible_ssh_key
   pool_id          = try(each.value.backup, false) ? (try(each.value.ha, false) ? "ha-prod" : "la-prod") : null
 
-}
-
-moved {
-  from = proxmox_haresource.proxy01
-  to   = proxmox_haresource.lxc["proxy01"]
 }
 
 resource "proxmox_haresource" "lxc" {

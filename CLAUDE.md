@@ -97,9 +97,9 @@ While these two tools are in use, do not mix up their purposes — Tofu does not
 
 | Directory  | VMID range | Purpose |
 |------------|------------|---------|
-| `platform/` | 2xx | Infrastructure VMs: proxy pair, observability stack, auth |
+| `platform/` | 2xx | Infrastructure VMs: pg01 (and the UPS USB mapping); the rest moved to `lab/` |
 | `pets/`     | 1xx | Named standalone VMs: Nextcloud, Forgejo (code) |
-| `lab/`      | `.<VMID>`, outside the DHCP pool (`.20–.99`) | bootc VMs (`modules/bootc_vm`): ittools (112), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Every VM lands here as it migrates; platform/ and pets/ empty out. Not configured by Ansible (tag `bootc`, excluded from the inventory). |
+| `lab/`      | `.<VMID>`, outside the DHCP pool (`.20–.99`) | bootc VMs (`modules/bootc_vm`): ittools (112), proxy01 (200, the reverse proxy), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Every VM lands here as it migrates; platform/ and pets/ empty out. Not configured by Ansible (tag `bootc`, excluded from the inventory). |
 | (none)      | 1000–1999 | Coder workspace VMs, created by Coder (template in `ansible/roles/coder/files/coder-templates/`), fenced to the `coder` Proxmox pool, tagged `coder_workspace` and excluded from the Ansible inventory. Never allocate these IDs to lab VMs. |
 | (none)      | 2000–2999 | Reserved, unused. Briefly held "holder" VMs for bootc data disks (retired 2026-11-28: data disks are now the VMs' own). Don't allocate. |
 
@@ -127,7 +127,7 @@ Roles apply to groups, not individual hosts. Key assignments:
 - `all:!hypervisors` → os_baseline, node_exporter, alloy
 - `hypervisors` (pxmx01–05, grunt; static in `inventory/hosts.yml`) → **not in site.yml**: `hypervisors.yml` via `just tune-hypervisors [limit]`, observability only (Debian `prometheus-node-exporter`, `rsyslog` forwarding the journal + `/var/log/pve-firewall.log` to Alloy's syslog listener on obs02, Ceph mgr Prometheus module). Debian packages only, no PVE config touched. Kept out of `just bootstrap` because each node's `ansible` user (key login, passwordless sudo; `sudo` isn't installed on PVE by default) is created by hand.
 - `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export)
-- `proxy` → keepalived, certbot, nginx_reverse_proxy
+- proxy01 (VM 200) is a **bootc VM** since Phase 3 (`tofu/lab/proxy.tf`; the `proxy` play and its roles `certbot`/`nginx_reverse_proxy` are unused): nginx and certbot from public images (never one from `code.<domain>`, which it serves), the wildcard certificate by Cloudflare DNS-01 (issued on the push, renewed by a timer; a fresh OS issues a new one). Vhosts: `tofu/lab/files/proxy/vhosts_*.yml` (placeholders `{{ homelab_domain }}`/`{{ lab_dns_zone }}`), rendered by Tofu, probed by obs01 and listed by homepage (its role `include_vars` them). Clients find it as `proxy.<domain>` (UniFi A record to `.200`; the vhost names are CNAMEs to it) and five UniFi policies pin `.200`. Single instance with HA restart; `for_each` so a standby is one entry, but how clients would fail over is open (gratuitous-ARP takeover on UniFi is untested; BGP anycast is on hold)
 - obs01 (VM 210) is a **bootc VM** since Phase 3 (`tofu/lab/obs01.tf`; `obs_prometheus` and its roles are unused): Prometheus, Alertmanager, blackbox, snmp, graphite and unpoller as Quadlets. Scrape inputs the Ansible role took from the inventory are read by Tofu: `inventory/hosts.yml` (hypervisors, bootstrap) and proxy01's vhost lists (blackbox probes, `group_vars/proxy/vhosts_*.yml`). snmp_exporter polls the two UPS network cards on the Management VLAN over SNMPv3, job `ups`; their addresses, per-card MIB module and the credentials are Bitwarden items (`obs_prometheus/...`), the SNMPv3 user is set by hand on each card, and UniFi "Lab: obs01 -> UPS cards SNMP" allows only obs01 -> the two card addresses on UDP 161. Alert rules: `tofu/lab/files/prometheus/rules/`; the push checks them and the configs with promtool/amtool before restarting anything. `fire.yml` = severity=critical, "needs a human, won't fix itself"; keep that bar. Alertmanager routes critical to the `fire` receiver, which posts to Discord (webhook: Bitwarden `obs_prometheus/alertmanager_discord_webhook_url`), and everything else to `null`
 - upsmon01 (VM 213, pinned to pxmx01, no HA) is a **bootc VM** since Phase 3 (`tofu/lab/upsmon01.tf`; `roles/ups_usb` is unused): the UPS plugged into pxmx01 by USB, passed through by the cluster USB mapping in `tofu/platform/ups_usb.tf`; NUT (`images/apps/nut`, Debian's) reads it with `usbhid-ups` (Debian's NUT has no USB-capable build of this UPS's Modbus driver, and the UPS's firmware has no Modbus option anyway, so no load/voltage/temperature from it), as the unprivileged `nut` user thanks to a pushed udev rule; upsd on localhost only, no upsmon, so nothing shuts down on low battery; nut_exporter on :9199 is scraped by obs01 as job `ups_nut`, instance `ups-pxmx01`, and the UPS rules cover its `network_ups_tools_*` metrics
 - `obs_loki` → loki
@@ -151,9 +151,8 @@ subnet, admin SSH, the node_exporter scrape). Never grant coder@pve anything on 
 the `coder` SDN zone as a whole. Adding a VNet to an existing zone needs
 `-replace=proxmox_sdn_applier.coder` on that apply (`replace_triggered_by` ignores creates).
 
-proxy01 refuses the Agents and AgentSvc subnets (`coder_agents_cidr`, `agentsvc_cidr` in
-`group_vars/all/local.yml`) on every vhost by default (`nginx_vhost_default_deny` in
-`group_vars/proxy/main.yml`). Only `dev`, `code` and `mcp` opt out with `access_deny: []`; a new
+proxy01 refuses the Agents and AgentSvc subnets on every vhost by default (lab tfvar
+`proxy_default_deny`; a plan-time precondition in `proxy.tf` rejects anything but IPs/CIDRs). Only `dev`, `code` and `mcp` opt out with `access_deny: []`; a new
 vhost stays closed to workspaces unless it does the same.
 
 The MCP gateway (mcpgw, VM 119) is on the Lab network, not `agentsvc`: like Forgejo, workspaces
@@ -173,8 +172,10 @@ External; AgentSvc (VLAN 31) isn't matched, so egress01 keeps its internet. Each
 a `services` entry in `agentsvc.tf` (VM firewall) plus a UniFi "Agents: workspaces -> AgentSvc …"
 allow from VLAN 30. Workspaces get git access only through a
 per-workspace Forgejo deploy key, which the Coder template creates through proxy01's deploy-key
-proxy (`code.<domain>:9443`, `roles/nginx_reverse_proxy/templates/forgejo_keys.conf.j2`): a
-method+path allowlist in front of a Forgejo bot token that never leaves proxy01.
+proxy (`code.<domain>:9443`, `tofu/lab/files/proxy/forgejo-keys.conf.tftpl`): a
+method+path allowlist in front of a Forgejo bot token that never leaves proxy01 (root-only include
+written from Bitwarden at push time). Its source allowlist is the Coder server's address, kept current
+by `proxy-coder-allow.timer` (empty = nobody), so bootstrap needs no proxy re-run after pets.
 
 ### APT proxy
 
@@ -183,7 +184,7 @@ Every Ansible-managed host (and every Coder workspace) fetches packages through 
 ### Platform topology
 
 ```
-LAN Clients → keepalived VIP (proxy01 HA LXC)
+LAN Clients → proxy.<domain> (proxy01, bootc VM .200, Proxmox HA)
                └─ nginx → Proxmox nodes / internal services
 blade02     → Garage S3 (stores all Tofu remote state) — NOT automated, manual pet
                └─ tofu_state_backup: nightly rclone copy of the bucket → backup NAS over NFS (30 days)

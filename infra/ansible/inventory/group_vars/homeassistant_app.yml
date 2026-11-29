@@ -1,7 +1,7 @@
 ---
 homeassistant_db_host: "pg01.{{ homelab_domain }}"
 # Explicit LAN resolver for the unbound cache to forward to, rather than reading
-# resolv.conf (same reasoning as nginx_resolver in group_vars/proxy).
+# resolv.conf (same reasoning as the resolver in tofu/lab/files/proxy/nginx.conf.tftpl).
 homeassistant_dns_upstream: "192.168.20.1"
 homeassistant_oidc_discovery_url: "https://auth.{{ homelab_domain }}/application/o/homeassistant/.well-known/openid-configuration"
 

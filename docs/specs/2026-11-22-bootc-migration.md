@@ -384,6 +384,38 @@ the new nodes are `tsrouter01-1`/`tsrouter02-1` in the tailnet until the old LXC
 deleted in the admin console. The leaked old OAuth secret (in `group_vars/tailscale_router/local.yml`,
 plaintext) was revoked; `roles/tailscale_router` and its group_vars are unused now.
 
+Step 3 (proxy01) done 2026-11-29 (every web name down 06:04:16–06:07:24 UTC), `tofu/lab/proxy.tf`: LXC
+-> bootc VM, same VMID (200), rebuilt (no data: the certificate is re-issued on the push). nginx 1.30.8 and
+certbot 5.10.0 (dns-cloudflare) from Docker Hub, never from `code.<domain>` (the proxy serves it, so a
+rebuild couldn't pull from it). The vhost lists moved to `tofu/lab/files/proxy/`; the rendered vhost confs
+matched the LXC's line for line. The Forgejo deploy-key proxy's tokens are root-only includes written from
+Bitwarden; its Coder allowlist is a 5-minute timer resolving `coder.<domain>`, so `just bootstrap` lost its
+final `tune-all proxy`. Homepage loads the vhost files with `include_vars` (no change on its page).
+Cutover: vzdump of the LXC (rollback copy), `.200` added to the five UniFi policies that pinned `.64`
+(each keeps its port list: a destination update replaces the whole object), platform destroyed the LXC, lab
+created the VM, `proxy.<domain>`/`proxy01.<domain>` (UniFi) to `.200`, pets re-read the Coder firewall's
+peers (`proxy01` now in the lab zone), `.64` and the fixed-IP reservation removed. Verified: Let's Encrypt
+wildcard + apex, all 18 blackbox probes and every job as before, Coder through `dev.`, deploy-key proxy
+refusing tokenless calls, Forgejo SSH and Graphite streams, nginx logs in Loki, greenboot success, plans
+no-op. The vaulted proxy tokens left with `group_vars/proxy/main.yml`; Bitwarden holds them now.
+
+Found the same morning: **obs01 down after its first update reboot** (05:2x–05:45 UTC, Prometheus and
+alerting). The image's `d /var/lib/prometheus 0755 prometheus prometheus` (tmpfiles, for node_exporter's
+directory) re-owned the mounted TSDB root at boot, so Prometheus couldn't take its lock; greenboot
+rebooted three times and was one failed boot from rolling back (to a deployment with the same line).
+Fixed by hand, then for good: the image line sets mode/owner only on creation (`:` prefix), and obs01
+pushes `/etc/tmpfiles.d/00-obs01-tsdb.conf`, which wins for the path in every deployment. Lesson in the
+migration doc: data paths named by the image's tmpfiles, and test a reboot, not just a push.
+
+**Standby proxy (next, not started).** The user wants a second proxy. proxy.tf is `for_each`, but the
+failover method is open: a keepalived address moving between proxies is a gratuitous-ARP takeover, which
+UniFi is reported to follow slowly (stale ARP until it ages out), and almost every proxy client is routed
+through the gateway (hardware offload on). Queued first: a takeover test with two lab VMs, plain
+gratuitous ARP and keepalived `use_vmac`, timing how fast a client in another VLAN follows. BGP anycast
+to the gateway is on hold (the user isn't comfortable with it yet; UniFi doesn't document its BGP
+behavior). Then: the failover daemon's image (public or reachable on a rebuild), the anti-affinity rule,
+one certificate per proxy, re-pointing `proxy.<domain>` and the five policies.
+
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
 nextcloud (103), then pg01 (221). Nextcloud migrates: bulk storage stays in the lab as a data

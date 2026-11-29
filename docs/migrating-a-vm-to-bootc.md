@@ -11,8 +11,12 @@ Background: `docs/specs/2026-11-22-bootc-migration.md`, CLAUDE.md "bootc VMs".
   Lab DHCP pool (`.20–.99`). If the VM still has a temporary UniFi reservation (Phase 2 list in
   the spec), it goes away at the end.
 - Check what refers to the VM by its DHCP name (`<name>.<domain>`), which disappears once it's
-  static: proxy01 vhost upstreams (`group_vars/proxy/vhosts_*.yml`), Prometheus targets, firewall
+  static: proxy01 vhost upstreams (`tofu/lab/files/proxy/vhosts_*.yml`), Prometheus targets, firewall
   rules by IP. bootc VMs are named in the lab zone (`<name>.<lab_dns_zone>`).
+- A data disk mounted at a path the base image's `usr/lib/tmpfiles.d/` names gets that line's owner
+  and mode back at every boot (tmpfiles runs after the mounts): obs01's TSDB at `/var/lib/prometheus`
+  failed this way on its first update reboot. Image lines for such paths set them only on creation
+  (`:` prefix); check new data paths against that file. A push can't catch it: test a reboot.
 - The app as a Quadlet: same pinned image, same port. Add a greenboot required check that the app
   answers (an update that breaks it then rolls back).
 - `tofu/lab`'s install disk (`install_disk_version` in `main.tf`) must be a release disk with
@@ -32,7 +36,7 @@ Background: `docs/specs/2026-11-22-bootc-migration.md`, CLAUDE.md "bootc VMs".
 4. **Create it**: `just cluster-up lab`. Tofu creates the VM, pushes its config (and secrets),
    writes its record, adds HA.
 5. **Switch consumers** to `<name>.<lab_dns_zone>` (e.g. the vhost upstream) and apply
-   (`just tune-all proxy`). Downtime ends.
+   (a vhost change is a lab apply: it re-pushes proxy01). Downtime ends.
 6. **Remove the temporary UniFi reservation** for its MAC (`02:00:00:00:<vmid/256>:<vmid%256>`),
    if it had one, and read it back.
 

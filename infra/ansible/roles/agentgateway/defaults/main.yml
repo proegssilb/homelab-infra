@@ -10,7 +10,7 @@ agentgateway_uid: 1000
 agentgateway_mcp_port: 3000
 agentgateway_ui_port: 4001
 
-# Public names, served by proxy01 (group_vars/proxy/vhosts_apps.yml).
+# Public names, served by proxy01 (tofu/lab/files/proxy/vhosts_apps.yml).
 agentgateway_mcp_host: "mcp.{{ homelab_domain }}"
 agentgateway_admin_host: "mcp-admin.{{ homelab_domain }}"
 agentgateway_authentik_url: "https://auth.{{ homelab_domain }}"
