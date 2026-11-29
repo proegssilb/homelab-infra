@@ -205,8 +205,9 @@ channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
 migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, actual .158, mealie .153,
-freshrss .154, immich .155, searxng .156, anamnesis .159, homeassistant .160, homepage .161,
-coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157 already removed). Found on the
+freshrss .154, immich .155, anamnesis .159, homeassistant .160,
+coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156 and homepage's
+.161 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -473,7 +474,7 @@ Prep, 2026-11-29 (read-only survey of the running apps; nothing migrated):
   authentik's Postgres has no logical dump today (vzdump only): enable it there too, as a separate push.
 - **pg01's name.** Clients use `pg01.<domain>` (its UniFi DHCP name), which goes away when pg01
   moves to `.221`. dns01 now has `pg01.<lab zone>` as a CNAME to it (`dns_cname_record.pg01_legacy`,
-  not applied yet): migrated apps use the lab-zone name from the start, and pg01's cutover turns the
+  applied 2026-11-29): migrated apps use the lab-zone name from the start, and pg01's cutover turns the
   CNAME into an A record without re-pushing its clients. pg_hba allows the Lab subnet, so the new
   `.VMID` addresses need no change there.
 - **Addresses that move** (DHCP reservation -> `.VMID`; each reservation deleted at its cutover):
@@ -483,14 +484,21 @@ Prep, 2026-11-29 (read-only survey of the running apps; nothing migrated):
   plus `.155`, immich's, left from its NFS library, which is off: drop it), and the NFS export on
   the backup NAS for pg01's backup share (set on the appliance). The proxy vhosts reach the apps by their UniFi
   names (`<app>.<domain>`); each cutover switches its upstream to `<app>.<lab zone>`.
-- **Open before the first cutover:** `just vault-to-bitwarden` check (Bitwarden didn't unlock this
-  session), plus a Bitwarden item per anamnesis setting that's a secret.
+- **Before the first cutover:** `just vault-to-bitwarden --check` (read-only, added for this): 52
+  items, all `exists-same`. Still open for step 4: a Bitwarden item per anamnesis setting that's a secret.
 
 Steps (each cutover: write, read-only plan, vzdump, `reinstall-os.py --migrate`, `state rm` in pets,
 import in lab, re-point names/policies, verify against a before-snapshot, reboot test, docs):
 1. **searxng + homepage** together: the two with nothing to keep (searxng's disk is config only;
    homepage has none, `--stateless`). Proves the pets -> lab handoff on low-stakes VMs, and homepage's
    rendered config (its role's inputs, incl. the vhost lists, read by Tofu).
+   **Done 2026-11-29**, about 17:02–17:10 UTC: searxng `.111` and homepage `.115` on `:stable`, HA,
+   proxy upstreams on `<app>.<lab zone>`. Both VMs updated in place on import (tags, cloud-init user
+   and address, `scsi_hardware`); searxng's old 5G config disk was detached by the import and then
+   deleted (its `settings.yml` is rendered by Tofu now). homepage's four config files matched the
+   live ones once parsed. Checks: 18/18 probes and every scrape job as before, a search (50 results),
+   homepage's groups through the proxy, greenboot, reboot test, no-op plans. searxng's limiter is
+   unchanged and answers bare `curl` with 429 by design; test with browser headers or a POST.
 2. **actual**: first real data (files on its disk, no database).
 3. **freshrss**, then **mealie**: the pg01-client pattern (DB password from Bitwarden,
    `pg01.<lab zone>`, Authentik login).

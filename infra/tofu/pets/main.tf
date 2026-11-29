@@ -42,8 +42,7 @@ locals {
     # Photo management — Immich (PostgreSQL + pgvector on pg01)
     immich = { vmid = 110, cores = 4, memory = 8192, disk_size = 40, node = "pxmx05", tags = ["observe", "pets", "immich_app"], data_disks = [{ size = 700, datastore = "ceph-hdd-pool" }], ha = true, backup = true }
 
-    # Privacy-preserving metasearch — SearXNG (Docker + Redis, no external accounts)
-    searxng = { vmid = 111, cores = 2, memory = 2048, node = "pxmx03", tags = ["observe", "pets", "searxng_app"], data_disks = [{ size = 5, datastore = "ceph-ssd-pool" }], ha = true }
+    # searxng (111) moved to tofu/lab as a bootc VM (Phase 4).
 
     # ittools (112) moved to tofu/lab as a bootc VM (Phase 2 pilot).
 
@@ -51,8 +50,7 @@ locals {
     # Zigbee radio is the LAN-attached network coordinator; no USB passthrough, so the VM can HA-migrate freely.
     homeassistant = { vmid = 114, cores = 2, memory = 4096, node = "pxmx03", tags = ["observe", "pets", "homeassistant_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
 
-    # Browser start page — Homepage (stateless Docker; rows generated from the proxy vhosts)
-    homepage = { vmid = 115, cores = 1, memory = 1024, node = "pxmx02", tags = ["observe", "pets", "homepage_app"], ha = true }
+    # homepage (115) moved to tofu/lab as a bootc VM (Phase 4).
 
     # Remote dev environments — Coder. Workspaces are Proxmox VMs 1000–1999 (coder_proxmox.tf).
     # Its database is on coderdb, so this VM holds little state; backup still covers the
