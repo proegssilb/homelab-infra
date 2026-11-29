@@ -1,0 +1,21 @@
+# Quadlet: Immich machine learning (CPU), reached by the server only, on the private network.
+# Models are cached on the photo disk.
+[Unit]
+Description=Immich machine learning
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=immich-machine-learning
+Image=${image}
+Network=immich.network
+Volume=${data_dir}/model-cache:/cache
+Environment=TZ=UTC
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

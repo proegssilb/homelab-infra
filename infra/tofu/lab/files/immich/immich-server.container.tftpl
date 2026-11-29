@@ -1,0 +1,36 @@
+# Quadlet: Immich server, behind proxy01 as photos.<domain>. /data is the photo disk; the
+# OAuth settings (client secret from Bitwarden) are in /etc/immich/immich-config.json.
+[Unit]
+Description=Immich server
+Wants=network-online.target immich-database.service immich-redis.service
+After=network-online.target immich-database.service immich-redis.service
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=immich-server
+Image=${image}
+Network=immich.network
+PublishPort=2283:2283
+Volume=${data_dir}:/data
+Volume=/etc/immich/immich-config.json:/immich-config.json:ro,z
+Environment=TZ=UTC
+Environment=IMMICH_CONFIG_FILE=/immich-config.json
+Environment=DB_HOSTNAME=immich-database
+Environment=DB_DATABASE_NAME=immich
+Environment=DB_USERNAME=immich
+# pg01 had pgvector only; keep it (the DB image also offers VectorChord, which Immich would
+# otherwise switch to on its own).
+Environment=DB_VECTOR_EXTENSION=pgvector
+Environment=REDIS_HOSTNAME=immich-redis
+Environment=IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+Secret=immich-db-pass,type=env,target=DB_PASSWORD
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# Quadlet: valkey for Immich's job queues, on the private network only. Its data is a cache
+# Immich rebuilds, so it stays in the container's own storage.
+[Unit]
+Description=Immich valkey
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=immich-redis
+Image=${image}
+Network=immich.network
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

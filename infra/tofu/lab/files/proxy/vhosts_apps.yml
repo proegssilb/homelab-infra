@@ -96,7 +96,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "immich.{{ homelab_domain }}:2283"
+      - "immich.{{ lab_dns_zone }}:2283"
     extra_proxy_params: "client_max_body_size 10g;"
 
   - name: searxng

@@ -204,9 +204,9 @@ Phase 1 steps 4–6 (2026-11-24/25), done:
 channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
-migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155,
+migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151,
 coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161,
-actual's .158, freshrss' .154, mealie's .153, anamnesis' .159 and homeassistant's .160 already removed). Found on the
+actual's .158, freshrss' .154, mealie's .153, anamnesis' .159, homeassistant's .160 and immich's .155 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -559,6 +559,17 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    until confirmed, then goes. Found on the way: the role's floating `release` tag upgraded Immich
    3.4.0 -> 3.4.2 (with migrations, on pg01) on the first run; now pinned (`v3.4.2`).
 7. **immich, OS**: the swap; the 700G and 20G disks stay; `pg_dumps` on.
+   **Done 2026-11-29** (immich down about 19:49–19:54 UTC): `.110`, `:stable`, HA, `ha-prod`.
+   Server, ML, valkey and Postgres as Quadlets on a private network (only the server published);
+   `/data` is the 700G HDD disk at `/var/lib/immich`, Postgres the 20G SSD at
+   `/var/lib/immich_db` (mount paths take no dashes); images pinned (`v3.4.2`, valkey `9.2.1`, the
+   DB image by digest). `immich-config.json` is rendered at push time from a non-secret base plus
+   the Bitwarden OAuth secret. `pg_dumps` writes onto the HDD disk (not the DB's own disk); run
+   once by hand: dump, globals and the `PostgresBackupStale` metric all there. Rollback copy: a
+   snapshot-mode vzdump while Immich ran (35 min for ~154G on the HDD pool, so not during the
+   outage), plus a `pg_dump`. **Exact `count(*)` identical on all 85 tables** before and after.
+   The old `.env` (plaintext DB password), compose file and `immich-config.json` on the disk were
+   deleted. The backup NAS's NFS rule in UniFi lost immich's `.155` (its NFS library was off).
 8. **nextcloud, disks**: add both disks, copy state and files, run from them, still on Debian.
 9. **nextcloud, OS**: the swap; `pg_dumps` on.
 10. **pg01**: one outage for its four clients (immich left in step 6): dump, swap, NFS backup mount,

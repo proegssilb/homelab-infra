@@ -1,0 +1,4 @@
+# Quadlet: Immich's private network. Server, machine learning, valkey and Postgres find each
+# other by container name; only the server publishes a port (2283, for proxy01).
+[Network]
+NetworkName=immich

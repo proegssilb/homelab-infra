@@ -1,0 +1,25 @@
+# Quadlet: Immich's PostgreSQL (Immich's image), on the SSD data disk, private network only.
+# The app user is the superuser, as in Immich's own compose file (Immich manages its
+# extensions on upgrades). The data directory belongs to the image's postgres user (999).
+[Unit]
+Description=Immich PostgreSQL
+RequiresMountsFor=${db_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=immich-database
+Image=${image}
+Network=immich.network
+Volume=${db_dir}/postgres:/var/lib/postgresql/data
+Environment=POSTGRES_USER=immich
+Environment=POSTGRES_DB=immich
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
+Secret=immich-db-pass,type=env,target=POSTGRES_PASSWORD
+ShmSize=128m
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

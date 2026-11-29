@@ -32,9 +32,7 @@ locals {
 
     # freshrss (109) moved to tofu/lab as a bootc VM (Phase 4).
 
-    # Photo management — Immich. Photos on the 700G HDD disk (scsi2); its own PostgreSQL
-    # (Immich's image, pgvector) on the SSD disk (scsi3), moved off pg01 in Phase 4.
-    immich = { vmid = 110, cores = 4, memory = 8192, disk_size = 40, node = "pxmx05", tags = ["observe", "pets", "immich_app"], data_disks = [{ size = 700, datastore = "ceph-hdd-pool" }, { size = 20, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # immich (110) moved to tofu/lab as a bootc VM (Phase 4).
 
     # searxng (111) moved to tofu/lab as a bootc VM (Phase 4).
 
