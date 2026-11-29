@@ -407,6 +407,15 @@ Fixed by hand, then for good: the image line sets mode/owner only on creation (`
 pushes `/etc/tmpfiles.d/00-obs01-tsdb.conf`, which wins for the path in every deployment. Lesson in the
 migration doc: data paths named by the image's tmpfiles, and test a reboot, not just a push.
 
+Reboot test and audit, 2026-11-29: proxy01 rebooted in 46 s of web downtime, everything back (cert,
+timers, allowlist, streams, greenboot). Every bootc VM checked: only obs01 has a data mount named by a
+tmpfiles line; every data disk's root owner matches its marker; every VM has rebooted since its
+migration push and passed greenboot; no failed units, no container restarts. Found on all of them:
+`serial-getty@ttyS0` respawning every 10 s (thousands of journal errors per boot, shipped to Loki): the
+install disk's kernel line has `console=ttyS0` but the VMs have no serial port. The image now skips that
+getty when the port has no UART (`serial-getty@.service.d/50-homelab-uart.conf`; tested on ittools
+first). Also found: dns01's PowerDNS 5.0.8 reports SA 2026-14 (DoS issues, fixed in 5.0.9).
+
 **Standby proxy (next, not started).** The user wants a second proxy. proxy.tf is `for_each`, but the
 failover method is open: a keepalived address moving between proxies is a gratuitous-ARP takeover, which
 UniFi is reported to follow slowly (stale ARP until it ages out), and almost every proxy client is routed
