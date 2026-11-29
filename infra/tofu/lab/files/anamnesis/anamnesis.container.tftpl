@@ -1,0 +1,43 @@
+# Quadlet: Anamnesis, behind proxy01 as tasks.<domain>. Database on pg01, blobs in Garage
+# (s3.<domain>); the DB URL, S3 keys, OIDC client secret and session secret are Podman
+# secrets from Bitwarden. Nothing on this VM needs keeping.
+[Unit]
+Description=Anamnesis
+Wants=network-online.target
+After=network-online.target
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=anamnesis
+Image=${image}
+PublishPort=8080:8080
+Environment=ANAMNESIS_BIND_ADDR=0.0.0.0:8080
+Environment=ANAMNESIS_BASE_URL=https://tasks.${domain}
+Environment=ANAMNESIS_BLOB_ROOT=s3://anamnesis/blobs
+Environment=ANAMNESIS_S3_ENDPOINT=https://s3.${domain}
+# Garage's region is "garage", not the S3-style default us-east-1.
+Environment=ANAMNESIS_S3_REGION=garage
+Environment=ANAMNESIS_OIDC_ISSUER_URL=https://auth.${domain}/application/o/anamnesis/
+Environment=ANAMNESIS_OIDC_CLIENT_ID=anamnesis
+# Groups come from /userinfo; the Authentik provider must carry the "groups" scope.
+Environment="ANAMNESIS_OIDC_SCOPES=openid profile email groups"
+Environment=ANAMNESIS_OIDC_ADMIN_GROUP=anamnesis-admins
+Environment=ANAMNESIS_OIDC_GROUPS_CLAIM=groups
+Environment=ANAMNESIS_TIMEZONE=UTC
+Environment=ANAMNESIS_BOOTSTRAP_ADMIN=${bootstrap_admin}
+Environment=RUST_LOG=info
+Secret=anamnesis-db-url,type=env,target=ANAMNESIS_DATABASE_URL
+Secret=anamnesis-s3-key-id,type=env,target=ANAMNESIS_S3_ACCESS_KEY_ID
+Secret=anamnesis-s3-secret,type=env,target=ANAMNESIS_S3_SECRET_ACCESS_KEY
+Secret=anamnesis-oidc-secret,type=env,target=ANAMNESIS_OIDC_CLIENT_SECRET
+Secret=anamnesis-session-secret,type=env,target=ANAMNESIS_SESSION_SECRET
+
+[Service]
+Restart=always
+RestartSec=10s
+# It drains in-flight requests on SIGTERM; this is only a backstop.
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

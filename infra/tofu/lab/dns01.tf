@@ -83,6 +83,7 @@ resource "dns_a_record_set" "bootc" {
     actual      = module.actual.ip
     freshrss    = module.freshrss.ip
     mealie      = module.mealie.ip
+    anamnesis   = module.anamnesis.ip
   }
 
   zone      = "${local.zone}."

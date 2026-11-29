@@ -9,10 +9,8 @@
 # and is NOT in this state directory — destroying pets does not touch it.
 
 locals {
-  lxcs = {
-    # Task tracker — Anamnesis (PostgreSQL on pg01, OIDC via Authentik, S3 blobs via garage-apps)
-    anamnesis = { vmid = 113, cores = 2, memory = 4096, disk_size = 8, node = "pxmx04", tags = ["observe", "pets", "anamnesis_app"], privileged = false, ha = true, backup = true }
-  }
+  # anamnesis (113), the last LXC, became a bootc VM in tofu/lab (Phase 4).
+  lxcs = {}
 
   vms = {
     # Optional per-VM keys:

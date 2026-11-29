@@ -28,3 +28,6 @@ proxy_default_deny = ["10.0.30.0/24", "10.0.31.0/24"]
 
 # Authentik username of the main FreshRSS reader (default user).
 freshrss_default_user = "your-authentik-username"
+
+# The Authentik user Anamnesis makes its first admin.
+anamnesis_bootstrap_admin = "your-authentik-username"

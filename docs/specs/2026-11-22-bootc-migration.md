@@ -204,9 +204,9 @@ Phase 1 steps 4–6 (2026-11-24/25), done:
 channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
-migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155, anamnesis .159, homeassistant .160,
+migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155, homeassistant .160,
 coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161,
-actual's .158, freshrss' .154 and mealie's .153 already removed). Found on the
+actual's .158, freshrss' .154, mealie's .153 and anamnesis' .159 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -484,7 +484,7 @@ Prep, 2026-11-29 (read-only survey of the running apps; nothing migrated):
   the backup NAS for pg01's backup share (set on the appliance). The proxy vhosts reach the apps by their UniFi
   names (`<app>.<domain>`); each cutover switches its upstream to `<app>.<lab zone>`.
 - **Before the first cutover:** `just vault-to-bitwarden --check` (read-only, added for this): 52
-  items, all `exists-same`. Still open for step 4: a Bitwarden item per anamnesis setting that's a secret.
+  items, all `exists-same`. Anamnesis' five secrets were already Bitwarden items (checked at step 4).
 
 Steps (each cutover: write, read-only plan, vzdump, `reinstall-os.py --migrate`, `state rm` in pets,
 import in lab, re-point names/policies, verify against a before-snapshot, reboot test, docs):
@@ -519,6 +519,14 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    compose files on the disks are deleted.
 4. **anamnesis**: LXC -> VM with the same VMID (like proxy01), ghcr 1.8.1 image, settings from
    Bitwarden, no data disk, no data copy.
+   **Done 2026-11-29** (about 18:12–18:14 UTC): CT 113 (snapshot vzdump first) destroyed in pets,
+   VM 113 created in lab (`.113`, `:stable`, HA, no pool: nothing on it to keep). The ghcr image
+   is pinned by digest; it runs as 65532 and keeps nothing locally (the LXC's state dir was empty).
+   Five Podman secrets (DB URL built from the password, both S3 keys, OIDC, session); the first
+   admin is a lab tfvar. It found its schema on pg01 ("already exists, skipping"). The very first
+   start on the new VM failed its DB connect once and came up on systemd's restart 10 s later
+   (fresh VM, network just up); not seen again on the reboot test. pets has no LXC left
+   (`lxcs = {}`); the `lxc` module goes in Phase 6 cleanup.
 5. **homeassistant**: four containers (HA, Zigbee2MQTT, Mosquitto, unbound), recorder on pg01, the
    Zigbee policy re-pointed to `.114`.
 6. **immich, database**: from pg01 to its own Postgres (Immich's published image, extensions

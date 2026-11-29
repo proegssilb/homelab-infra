@@ -74,3 +74,8 @@ variable "freshrss_default_user" {
     error_message = "A FreshRSS username: letters, digits, _ . - only."
   }
 }
+
+variable "anamnesis_bootstrap_admin" {
+  description = "ANAMNESIS_BOOTSTRAP_ADMIN: the Authentik user Anamnesis makes its first admin (only acts on a database without one)."
+  type        = string
+}
