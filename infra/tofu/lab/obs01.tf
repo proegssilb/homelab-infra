@@ -159,6 +159,12 @@ module "obs01" {
       },
       { path = "/etc/unpoller/up.conf", source = "${local.prom_files}/up.conf" },
       { path = "/etc/greenboot/check/required.d/50-prometheus.sh", source = "${local.prom_files}/50-prometheus.sh", mode = "0755" },
+      # The base image's tmpfiles.d had `d /var/lib/prometheus ... prometheus prometheus`,
+      # which re-owned this mounted TSDB root at every boot (tmpfiles runs after the mounts):
+      # Prometheus couldn't lock its DB after the 2026-11-29 update reboot. The image now sets
+      # the owner only on creation; this earlier-sorting entry wins for the path either way,
+      # including in older deployments greenboot could roll back to.
+      { path = "/etc/tmpfiles.d/00-obs01-tsdb.conf", content = "d ${local.prom_data_dir} 0755 65534 65534 -\n" },
     ],
     # Alert rules (tests/ isn't deployed).
     [for f in fileset("${local.prom_files}/rules", "*.yml") : {
