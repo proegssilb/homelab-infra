@@ -20,3 +20,8 @@ dns_update_from = ["10.0.7.0/24", "10.0.19.0/24"]
 
 # Subnets the Tailscale routers advertise (tsrouters.tf).
 tsrouter_routes = ["10.0.1.0/24", "10.0.20.0/24"]
+
+# Proxy (proxy.tf): Proxmox nodes behind proxmox.<domain>, and the source CIDRs every vhost
+# refuses unless it sets `access_deny: []` (Coder workspaces, AgentSvc).
+proxmox_ui_nodes   = ["pve01", "pve02"]
+proxy_default_deny = ["10.0.30.0/24", "10.0.31.0/24"]

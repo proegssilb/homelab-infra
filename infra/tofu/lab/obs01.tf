@@ -17,14 +17,10 @@ locals {
     unpoller     = "ghcr.io/unpoller/unpoller:v2.39.0"
   }
 
-  # Scrape inputs the Ansible role took from the inventory. hosts.yml is plain YAML; the
-  # vhost lists are proxy01's (Ansible until proxy01 migrates; then they become a Tofu local).
+  # Scrape inputs the Ansible role took from the inventory: hosts.yml is plain YAML; the
+  # vhosts are proxy.tf's (local.proxy_vhosts, placeholders filled in).
   ansible_inventory = "${path.module}/../../ansible/inventory"
   static_inventory  = yamldecode(file("${local.ansible_inventory}/hosts.yml")).all.children
-  proxy_vhosts = flatten([
-    for f in ["platform", "apps", "observability"] :
-    yamldecode(file("${local.ansible_inventory}/group_vars/proxy/vhosts_${f}.yml"))["_nginx_vhosts_${f}"]
-  ])
   prometheus_config = templatefile("${local.prom_files}/prometheus.yml.tftpl", {
     domain         = var.domain
     hypervisors    = sort(keys(local.static_inventory.hypervisors.hosts))
@@ -34,7 +30,7 @@ locals {
     nut_targets    = [{ name = "ups-pxmx01", address = "upsmon01.${local.zone}:9199", ups = "ups" }]
     vhosts = [for v in local.proxy_vhosts : {
       name        = v.name
-      server_name = replace(v.server_name, "{{ homelab_domain }}", var.domain)
+      server_name = v.server_name
       module      = try(v.probe_module, "http_2xx")
     }]
   })

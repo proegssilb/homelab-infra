@@ -1,4 +1,11 @@
 ---
+# The proxy's vhost lists (tofu/lab/files/proxy/, also read by Tofu for nginx and obs01's
+# probes). Their {{ homelab_domain }} / {{ lab_dns_zone }} placeholders render here.
+- name: Load the proxy vhost lists
+  ansible.builtin.include_vars:
+    file: "{{ role_path }}/../../../tofu/lab/files/proxy/vhosts_{{ item }}.yml"
+  loop: [platform, apps, observability]
+
 - name: Install Docker
   ansible.builtin.import_role:
     name: docker_install

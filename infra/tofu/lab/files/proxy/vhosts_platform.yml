@@ -1,4 +1,6 @@
 ---
+# proxy01's vhosts (tofu/lab/proxy.tf renders nginx from these; obs01 probes each one and
+# homepage lists them). Placeholders: {{ homelab_domain }}, {{ lab_dns_zone }}.
 _nginx_vhosts_platform:
   - name: proxmox
     server_name: "proxmox.{{ homelab_domain }}"
@@ -9,5 +11,7 @@ _nginx_vhosts_platform:
     ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: https
-    upstream_servers: "{{ homelab_proxmox_nodes | map('regex_replace', '$', '.' + homelab_domain + ':8006') | list }}"
+    # Every node in the lab tfvar proxmox_ui_nodes, as <node>.<domain>:<this port>.
+    upstream_proxmox_nodes: 8006
+    upstream_servers: []
     sticky_cookie: PVEAuthCookie

@@ -55,3 +55,13 @@ variable "tsrouter_routes" {
   description = "Subnets the Tailscale subnet routers advertise into the tailnet (tsrouters.tf), e.g. [\"10.0.1.0/24\"]. Private site values: set in terraform.tfvars."
   type        = list(string)
 }
+
+variable "proxmox_ui_nodes" {
+  description = "Proxmox nodes behind the proxmox.<domain> vhost (proxy.tf), as short names; each is <node>.<domain>:8006."
+  type        = list(string)
+}
+
+variable "proxy_default_deny" {
+  description = "Source CIDRs every proxy vhost refuses unless it sets `access_deny: []` (proxy.tf): the Coder workspaces' and agent support VMs' subnets."
+  type        = list(string)
+}

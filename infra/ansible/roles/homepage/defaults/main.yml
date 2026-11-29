@@ -14,9 +14,6 @@ homepage_background: "https://images.unsplash.com/photo-1491466424936-e304919aad
 # `homepage:` block, or set `homepage: false` to stay off the page.
 homepage_vhost_groups:
   - name: Apps
-    vhosts: "{{ hostvars[groups['proxy'][0]]['_nginx_vhosts_apps'] if groups.get('proxy') else [] }}"
+    vhosts: "{{ _nginx_vhosts_apps }}"
   - name: Lab
-    vhosts: >-
-      {{ (hostvars[groups['proxy'][0]]['_nginx_vhosts_platform']
-          + hostvars[groups['proxy'][0]]['_nginx_vhosts_observability'])
-         if groups.get('proxy') else [] }}
+    vhosts: "{{ _nginx_vhosts_platform + _nginx_vhosts_observability }}"

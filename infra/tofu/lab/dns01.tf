@@ -77,6 +77,7 @@ resource "dns_a_record_set" "bootc" {
     obs01       = module.obs01.ip
     obs02       = module.obs02.ip
     obs03       = module.obs03.ip
+    proxy01     = module.proxy["proxy01"].ip
   }
 
   zone      = "${local.zone}."

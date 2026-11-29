@@ -1,4 +1,5 @@
 ---
+# proxy01's vhosts (see vhosts_platform.yml).
 _nginx_vhosts_apps:
   - name: forgejo
     server_name: "code.{{ homelab_domain }}"

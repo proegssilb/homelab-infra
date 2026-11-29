@@ -78,6 +78,7 @@ locals {
     obs03       = module.obs03.vmid
     tsrouter01  = module.tsrouter["tsrouter01"].vmid
     tsrouter02  = module.tsrouter["tsrouter02"].vmid
+    proxy01     = module.proxy["proxy01"].vmid
   }
 }
 
@@ -86,5 +87,5 @@ resource "proxmox_haresource" "vm" {
   resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter]
+  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy]
 }

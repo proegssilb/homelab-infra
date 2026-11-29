@@ -1,0 +1,12 @@
+# Renews the wildcard certificate (Cloudflare DNS-01) when it's within 30 days of expiry,
+# then reloads nginx. The first issue happens in Tofu's push (proxy.tf). Fired by
+# certbot-renew.timer.
+[Unit]
+Description=Certbot renewal (Cloudflare DNS-01)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${certbot_run} renew --non-interactive --quiet
+ExecStartPost=/usr/bin/systemctl reload nginx.service

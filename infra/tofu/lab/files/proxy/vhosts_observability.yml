@@ -1,4 +1,5 @@
 ---
+# proxy01's vhosts (see vhosts_platform.yml).
 _nginx_vhosts_observability:
   - name: grafana
     server_name: "grafana.{{ homelab_domain }}"

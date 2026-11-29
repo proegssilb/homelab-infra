@@ -1,0 +1,8 @@
+[Unit]
+Description=Update the Forgejo deploy-key proxy's allowlist (Coder server address)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /etc/homelab/proxy/proxy-coder-allow.py ${coder_host}
