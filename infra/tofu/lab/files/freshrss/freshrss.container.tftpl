@@ -1,5 +1,8 @@
 # Quadlet: FreshRSS, behind proxy01 as rss.<domain>. Data on the data disk; the OIDC client
 # secret and the install options (with the DB password) are Podman secrets from Bitwarden.
+# Login is SSO only: Apache (mod_auth_openidc) sends /i/ to Authentik and FreshRSS trusts
+# the user it hands over (auth_type http_auth); a new Authentik user gets an account on first
+# login. No FRESHRSS_USER: it would recreate a fixed user on every start.
 [Unit]
 Description=FreshRSS
 Wants=network-online.target
@@ -16,7 +19,6 @@ Volume=${data_dir}/data:/var/www/FreshRSS/data
 Volume=${data_dir}/extensions:/var/www/FreshRSS/extensions
 Environment=TZ=UTC
 Environment=CRON_MIN=*/15
-Environment="FRESHRSS_USER=--user ${admin}"
 Environment=OIDC_ENABLED=1
 Environment=OIDC_PROVIDER_METADATA_URL=https://auth.${domain}/application/o/freshrss/.well-known/openid-configuration
 Environment=OIDC_CLIENT_ID=freshrss
