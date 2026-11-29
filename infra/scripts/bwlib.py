@@ -130,6 +130,12 @@ class Vault:
         updated = json.loads(_run(["edit", "item", it["id"]], stdin=_encode(it)))
         self.items[name] = updated
 
+    def compare_value(self, name: str, value: str) -> str:
+        """Read-only: missing / exists-same / exists-DIFFERENT. Writes nothing."""
+        if not self.exists(name):
+            return "missing"
+        return "exists-same" if self.get(name) == value else "exists-DIFFERENT"
+
     def sync_value(self, name: str, value: str, update: bool = False) -> str:
         """Create if missing; never overwrite unless update=True. Returns a status word."""
         if not self.exists(name):

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Copy every ansible-vault value in the inventory into Bitwarden.
 
-    scripts/bw-run -- scripts/vault-to-bitwarden.py [--dry-run] [--update NAME ...]
+    scripts/bw-run -- scripts/vault-to-bitwarden.py [--dry-run | --check] [--update NAME ...]
+
+--check compares every vaulted value with its Bitwarden item and writes nothing
+(missing / exists-same / exists-DIFFERENT); without it, missing items are created.
 
 Until Phase 6 of the bootc migration (docs/specs/2026-11-22-bootc-migration.md)
 the vault stays authoritative for Ansible; Bitwarden holds a copy that bootc VMs
@@ -93,9 +96,13 @@ def decrypt(name: str, cipher: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="list item names only")
+    ap.add_argument("--check", action="store_true",
+                    help="compare only: report missing / exists-same / exists-DIFFERENT, write nothing")
     ap.add_argument("--update", nargs="*", default=[], metavar="NAME",
                     help="overwrite these items when they differ from the vault")
     args = ap.parse_args()
+    if args.check and args.update:
+        sys.exit("error: --check writes nothing; drop --update")
 
     values = list(vaulted_values())
     if args.dry_run:
@@ -116,12 +123,14 @@ def main() -> int:
     for name, path, cipher in values:
         if STUB in cipher:
             result = "skipped-stub"
+        elif args.check:
+            result = vault.compare_value(name, decrypt(name, cipher))
         else:
             result = vault.sync_value(name, decrypt(name, cipher), update=name in args.update)
         counts[result] = counts.get(result, 0) + 1
         print(f"{name}: {result}")
     print("\n" + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
-    return 1 if counts.get("exists-DIFFERENT") else 0
+    return 1 if counts.get("exists-DIFFERENT") or counts.get("missing") else 0
 
 
 if __name__ == "__main__":
