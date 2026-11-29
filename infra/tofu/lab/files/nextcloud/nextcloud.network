@@ -1,0 +1,4 @@
+# Quadlet: Nextcloud's private network. Nextcloud, Postgres, valkey and Collabora find each
+# other by container name; Nextcloud (8080) and Collabora (9980) publish ports for proxy01.
+[Network]
+NetworkName=nextcloud

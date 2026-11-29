@@ -1,0 +1,46 @@
+# Quadlet: Nextcloud (official image, Apache), behind proxy01 as ${public_host}.
+# /var/www/html (code, config, apps) is on the SSD disk, user files on the HDD disk. The image
+# installs itself on the first start from the env below (admin and DB passwords are Podman
+# secrets from Bitwarden), upgrades itself when the image version moves, and reads the
+# reverse-proxy and Redis settings from the env on every request.
+[Unit]
+Description=Nextcloud
+Wants=network-online.target nextcloud-db.service nextcloud-redis.service
+After=network-online.target nextcloud-db.service nextcloud-redis.service
+RequiresMountsFor=${state_dir} ${files_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=nextcloud-app
+Image=${image}
+Network=nextcloud.network
+PublishPort=8080:80
+Volume=${state_dir}/html:/var/www/html
+Volume=${files_dir}/data:/var/www/data
+Environment=TZ=UTC
+Environment=POSTGRES_HOST=nextcloud-db
+Environment=POSTGRES_DB=nextcloud
+Environment=POSTGRES_USER=nextcloud
+Secret=nextcloud-db-pass,type=env,target=POSTGRES_PASSWORD
+Environment=NEXTCLOUD_ADMIN_USER=admin
+Secret=nextcloud-admin-pass,type=env,target=NEXTCLOUD_ADMIN_PASSWORD
+Environment=NEXTCLOUD_DATA_DIR=/var/www/data
+Environment=NEXTCLOUD_TRUSTED_DOMAINS=${public_host}
+Environment=REDIS_HOST=nextcloud-redis
+Environment=OVERWRITEHOST=${public_host}
+Environment=OVERWRITEPROTOCOL=https
+Environment=OVERWRITECLIURL=https://${public_host}
+# Only proxy01 may set X-Forwarded-For.
+Environment=TRUSTED_PROXIES=${proxy_ip}
+Environment=PHP_MEMORY_LIMIT=1G
+Environment=PHP_UPLOAD_LIMIT=16G
+Environment=APACHE_BODY_LIMIT=0
+
+[Service]
+Restart=always
+RestartSec=10s
+# The first start copies the code and installs; an image update runs the upgrade.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

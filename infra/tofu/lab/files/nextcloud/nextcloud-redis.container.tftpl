@@ -1,0 +1,17 @@
+# Quadlet: valkey for Nextcloud's file locking and cache, private network only. A cache:
+# nothing in it needs keeping, so it stays in the container's own storage.
+[Unit]
+Description=Nextcloud valkey
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=nextcloud-redis
+Image=${image}
+Network=nextcloud.network
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

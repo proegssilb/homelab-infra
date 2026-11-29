@@ -86,6 +86,7 @@ resource "dns_a_record_set" "bootc" {
     anamnesis     = module.anamnesis.ip
     homeassistant = module.homeassistant.ip
     immich        = module.immich.ip
+    nextcloud     = module.nextcloud.ip
   }
 
   zone      = "${local.zone}."

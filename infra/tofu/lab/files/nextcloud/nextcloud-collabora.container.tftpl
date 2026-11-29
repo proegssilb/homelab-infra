@@ -1,0 +1,27 @@
+# Quadlet: Collabora Online (CODE), the office editor, behind proxy01 as ${office_host}. Only
+# this Nextcloud may use it (aliasgroup1); TLS ends at proxy01; the admin console is off.
+[Unit]
+Description=Collabora Online
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=nextcloud-collabora
+Image=${image}
+Network=nextcloud.network
+PublishPort=9980:9980
+Environment=TZ=UTC
+Environment=aliasgroup1=https://${public_host}:443
+Environment=server_name=${office_host}
+Environment=dictionaries=en_US
+Environment="extra_params=--o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false --o:net.frame_ancestors=${public_host}"
+# Collabora builds a jail per document; MKNOD lets it make the jail's device nodes.
+AddCapability=MKNOD
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

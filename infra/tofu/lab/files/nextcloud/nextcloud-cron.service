@@ -1,0 +1,9 @@
+# Nextcloud's background jobs (occ background:cron), started by nextcloud-cron.timer.
+[Unit]
+Description=Nextcloud background jobs
+Requires=nextcloud-app.service
+After=nextcloud-app.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/podman exec -u www-data nextcloud-app php -f /var/www/html/cron.php

@@ -43,7 +43,27 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "nextcloud.{{ homelab_domain }}:80"
+      - "nextcloud.{{ lab_dns_zone }}:8080"
+    # Large uploads streamed straight through (no 1m cap, nothing buffered on proxy01's disk).
+    extra_proxy_params: |
+      client_max_body_size 0;
+      proxy_request_buffering off;
+      proxy_buffering off;
+      proxy_read_timeout 3600s;
+
+  - name: office
+    server_name: "office.{{ homelab_domain }}"
+    # Collabora Online, Nextcloud's document editor (opened from nc.); not a homepage row.
+    homepage: false
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "nextcloud.{{ lab_dns_zone }}:9980"
+    # Editing sessions are long-lived websockets.
+    extra_proxy_params: |
+      client_max_body_size 0;
+      proxy_read_timeout 36000s;
 
   - name: budget
     server_name: "budget.{{ homelab_domain }}"

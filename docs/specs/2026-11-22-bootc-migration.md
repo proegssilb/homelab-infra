@@ -570,8 +570,12 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    outage), plus a `pg_dump`. **Exact `count(*)` identical on all 85 tables** before and after.
    The old `.env` (plaintext DB password), compose file and `immich-config.json` on the disk were
    deleted. The backup NAS's NFS rule in UniFi lost immich's `.155` (its NFS library was off).
-8. **nextcloud, disks**: add both disks, copy state and files, run from them, still on Debian.
-9. **nextcloud, OS**: the swap; `pg_dumps` on.
+8. ~~**nextcloud, disks**~~ and 9. ~~**nextcloud, OS**~~, replaced (2026-11-29) by one step: the
+   old VM held only Nextcloud's default skeleton files (all 52 identical to `core/skeleton`, one
+   local admin), so nextcloud was rebuilt fresh as a bootc VM with Collabora and Authentik login,
+   both disks new and `pg_dumps` on (`docs/specs/2026-11-29-nextcloud-bootc-design.md`). Rollback
+   copy: a vzdump of the old VM; the old VM destroyed from pets, the new one created by `tofu/lab`
+   (no in-place swap: nothing to keep).
 10. **pg01**: one outage for its four clients (immich left in step 6): dump, swap, NFS backup mount,
     the CNAME becomes an A record, the NFS policy and the NAS export re-pointed, `pg_dumps` to the share.
 
