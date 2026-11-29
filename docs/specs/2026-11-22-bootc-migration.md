@@ -416,14 +416,24 @@ install disk's kernel line has `console=ttyS0` but the VMs have no serial port. 
 getty when the port has no UART (`serial-getty@.service.d/50-homelab-uart.conf`; tested on ittools
 first). Also found: dns01's PowerDNS 5.0.8 reports SA 2026-14 (DoS issues, fixed in 5.0.9).
 
-**Standby proxy (next, not started).** The user wants a second proxy. proxy.tf is `for_each`, but the
-failover method is open: a keepalived address moving between proxies is a gratuitous-ARP takeover, which
-UniFi is reported to follow slowly (stale ARP until it ages out), and almost every proxy client is routed
-through the gateway (hardware offload on). Queued first: a takeover test with two lab VMs, plain
-gratuitous ARP and keepalived `use_vmac`, timing how fast a client in another VLAN follows. BGP anycast
-to the gateway is on hold (the user isn't comfortable with it yet; UniFi doesn't document its BGP
-behavior). Then: the failover daemon's image (public or reachable on a rebuild), the anti-affinity rule,
-one certificate per proxy, re-pointing `proxy.<domain>` and the five policies.
+**Standby proxy (next).** The user wants a second proxy; proxy.tf is `for_each`. BGP anycast to the
+gateway is on hold (the user isn't comfortable with it yet; UniFi doesn't document its BGP behavior).
+
+ARP takeover test, 2026-11-29 06:40–06:47 UTC: a test address (`.248`) moved between ittools and
+canary01 (on different nodes), runtime-only; probes opened a new connection every 100 ms from the workstation
+(Admin VLAN, routed through the gateway, hardware offload on) and from obs03 (same subnet).
+- Plain gratuitous ARP (keepalived's default): the new holder answered after 0.10–0.13 s on both probes,
+  every move; no flapping while held.
+- keepalived `use_vmac` style (macvlan with a VRRP MAC, `arp_ignore=1` on the parent): 0.15–0.20 s routed,
+  0.11–0.17 s same subnet. No better than plain, and more moving parts.
+- No announcement at all (a lost gratuitous ARP): routed clients recovered after 11 s (the gateway
+  re-resolved); the same-subnet Linux client never did in 155 s. The announcement matters; keepalived
+  sends it (add `garp_master_refresh` as a safety net).
+- UniFi raised no IP-conflict alarm. The reports of UniFi ignoring gratuitous ARP didn't reproduce here.
+So plain keepalived VRRP is viable for the proxy pair. Not covered: established connections (they break
+on a failover regardless) and crash detection time (VRRP advert interval x3). Next: the keepalived image
+(public, or one a rebuild can reach), the anti-affinity rule, one certificate per proxy, a service address
+outside the VMID range, re-pointing `proxy.<domain>` and the five policies.
 
 **4. Apps with data**: searxng (111), homepage (115), actual (107), freshrss (109),
 mealie (108), anamnesis (113), homeassistant (114), immich (110, own Postgres),
