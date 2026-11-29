@@ -1,0 +1,36 @@
+# Quadlet: Mealie, behind proxy01 as meals.<domain>. Data on the data disk; the OIDC client
+# secret and the database URL (with its password) are Podman secrets from Bitwarden.
+[Unit]
+Description=Mealie
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=mealie
+Image=${image}
+PublishPort=9000:9000
+Volume=${data_dir}/data:/app/data
+Environment=PUID=1000
+Environment=PGID=1000
+Environment=TZ=UTC
+Environment=DB_ENGINE=postgres
+Environment=OIDC_AUTH_ENABLED=true
+Environment=OIDC_CONFIGURATION_URL=https://auth.${domain}/application/o/mealie/.well-known/openid-configuration
+Environment=OIDC_CLIENT_ID=mealie
+Environment=OIDC_ADMIN_GROUP=homelab-admins
+Environment=OIDC_AUTO_REDIRECT=false
+# Authentik runs no email-verification flow here, so its users never carry
+# email_verified=true; Mealie's default would lock every SSO login out.
+Environment=OIDC_REQUIRES_EMAIL_VERIFICATION=false
+Secret=mealie-oidc-secret,type=env,target=OIDC_CLIENT_SECRET
+Secret=mealie-db-url,type=env,target=POSTGRES_URL_OVERRIDE
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

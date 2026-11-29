@@ -204,10 +204,9 @@ Phase 1 steps 4–6 (2026-11-24/25), done:
 channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
-migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, mealie .153,
-freshrss .154, immich .155, anamnesis .159, homeassistant .160,
-coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161
-and actual's .158 already removed). Found on the
+migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151, immich .155, anamnesis .159, homeassistant .160,
+coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161,
+actual's .158, freshrss' .154 and mealie's .153 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
 
@@ -508,6 +507,16 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
    budget probe and scrape jobs, greenboot, reboot test, no-op plans.
 3. **freshrss**, then **mealie**: the pg01-client pattern (DB password from Bitwarden,
    `pg01.<lab zone>`, Authentik login).
+   **Done 2026-11-29** (freshrss about 17:48, mealie about 17:55 UTC): `.109` and `.108`, `:stable`,
+   HA, `ha-prod`, images pinned to the running digests (`1.30.4`, `v3.30.0`), both data disks came
+   over untouched. The DB password reaches each app inside one Podman secret holding the whole value
+   the image wants (FreshRSS's `FRESHRSS_INSTALL` options, Mealie's `POSTGRES_URL_OVERRIDE`).
+   FreshRSS keeps its DB settings in `data/config.php` after the first install, so the push runs
+   `reconfigure.php --db-host pg01.<lab zone>` (the install options only act on an empty disk).
+   mealie keeps its 40G OS disk (Proxmox never shrinks). Mealie logs its settings at startup with
+   the secrets masked (checked). Checks: health, Postgres connection, existing install recognised,
+   OIDC redirect/flags, probes and scrape jobs, greenboot, reboot tests, no-op plans; the old
+   compose files on the disks are deleted.
 4. **anamnesis**: LXC -> VM with the same VMID (like proxy01), ghcr 1.8.1 image, settings from
    Bitwarden, no data disk, no data copy.
 5. **homeassistant**: four containers (HA, Zigbee2MQTT, Mosquitto, unbound), recorder on pg01, the

@@ -81,6 +81,8 @@ resource "dns_a_record_set" "bootc" {
     searxng     = module.searxng.ip
     homepage    = module.homepage.ip
     actual      = module.actual.ip
+    freshrss    = module.freshrss.ip
+    mealie      = module.mealie.ip
   }
 
   zone      = "${local.zone}."

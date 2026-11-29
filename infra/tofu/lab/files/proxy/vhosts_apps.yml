@@ -69,9 +69,8 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      # Public alias intentionally differs from the VM hostname (mealie) to
-      # avoid colliding with the VM's own DHCP-registered DNS name.
-      - "mealie.{{ homelab_domain }}:9000"
+      # Public alias intentionally differs from the VM's name (mealie).
+      - "mealie.{{ lab_dns_zone }}:9000"
 
   - name: freshrss
     server_name: "rss.{{ homelab_domain }}"
@@ -83,7 +82,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "freshrss.{{ homelab_domain }}:8080"
+      - "freshrss.{{ lab_dns_zone }}:8080"
     # Answers 401 until logged in; only 5xx/no answer is down.
     probe_module: http_reachable
 

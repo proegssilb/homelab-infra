@@ -30,11 +30,9 @@ locals {
 
     # actual (107) moved to tofu/lab as a bootc VM (Phase 4).
 
-    # Recipe manager — Mealie (PostgreSQL on pg01, OIDC via Authentik)
-    mealie = { vmid = 108, cores = 2, memory = 2048, disk_size = 40, node = "pxmx02", tags = ["observe", "pets", "mealie_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # mealie (108) moved to tofu/lab as a bootc VM (Phase 4).
 
-    # RSS aggregator — FreshRSS (PostgreSQL on pg01, OIDC via Authentik)
-    freshrss = { vmid = 109, cores = 1, memory = 1024, node = "pxmx04", tags = ["observe", "pets", "freshrss_app"], data_disks = [{ size = 10, datastore = "ceph-ssd-pool" }], ha = true, backup = true }
+    # freshrss (109) moved to tofu/lab as a bootc VM (Phase 4).
 
     # Photo management — Immich (PostgreSQL + pgvector on pg01)
     immich = { vmid = 110, cores = 4, memory = 8192, disk_size = 40, node = "pxmx05", tags = ["observe", "pets", "immich_app"], data_disks = [{ size = 700, datastore = "ceph-hdd-pool" }], ha = true, backup = true }

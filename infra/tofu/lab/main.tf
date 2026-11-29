@@ -82,6 +82,8 @@ locals {
     searxng     = module.searxng.vmid
     homepage    = module.homepage.vmid
     actual      = module.actual.vmid
+    freshrss    = module.freshrss.vmid
+    mealie      = module.mealie.vmid
   }
 }
 
@@ -90,5 +92,5 @@ resource "proxmox_haresource" "vm" {
   resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual]
+  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual, module.freshrss, module.mealie]
 }
