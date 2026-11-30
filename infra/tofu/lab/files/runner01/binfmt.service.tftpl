@@ -1,0 +1,17 @@
+# QEMU user-mode emulation for arm64 builds under buildx on this amd64 VM. tonistiigi/binfmt
+# registers the handlers with the fix-binary flag, so they work inside containers; the kernel
+# forgets them at shutdown, hence once per boot.
+[Unit]
+Description=Register QEMU binfmt handlers (arm64) for cross-arch builds
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/podman run --rm --privileged ${image} --install arm64
+Restart=on-failure
+RestartSec=30s
+
+[Install]
+WantedBy=multi-user.target

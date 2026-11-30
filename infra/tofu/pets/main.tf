@@ -42,10 +42,7 @@ locals {
 
     # coder (116) and coderdb (120) moved to tofu/lab as bootc VMs (Phase 5).
 
-    # CI — Forgejo Actions runner (Docker executor; jobs get the host Docker socket, so this VM
-    # is a dedicated build box and nothing else lives here). Cattle: no HA, no backup — `just
-    # vm-rebuild runner01` re-registers it from the vault secret. VMID 117 is egress01 (tofu/lab/egress01.tf).
-    runner01 = { vmid = 118, cores = 8, memory = 16384, disk_size = 100, node = "pxmx02", tags = ["observe", "pets", "forgejo_runner"] }
+    # runner01 (118) moved to tofu/lab as a bootc VM (Phase 5).
 
     # mcpgw (119) moved to tofu/lab as a bootc VM (Phase 5).
   }

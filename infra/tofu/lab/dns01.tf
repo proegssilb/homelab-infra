@@ -63,7 +63,7 @@ module "dns01" {
 
 # One record per lab VM (add each new VM here).
 resource "dns_a_record_set" "bootc" {
-  for_each = {
+  for_each = merge({
     dns01         = module.dns01.ip
     ns1           = module.dns01.ip
     canary01      = module.canary01.ip
@@ -92,7 +92,7 @@ resource "dns_a_record_set" "bootc" {
     coder         = module.coder.ip
     mcpgw         = module.mcpgw.ip
     egress01      = module.egress01.ip
-  }
+  }, { for k, m in module.runner : k => m.ip })
 
   zone      = "${local.zone}."
   name      = each.key

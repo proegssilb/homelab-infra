@@ -631,6 +631,23 @@ created after the first push).
     (remove it in Phase 6). UniFi "Lab: blade02 -> AgentSvc SSH" lets the DR node push there.
     The lab zone isn't under `<domain>`, so the template's NO_PROXY doesn't cover it; nothing a
     workspace reaches over HTTP lives there today (apt uses its own proxy setting).
+  - Step 4 (2026-11-30), **runner01**: rebuilt fresh on podman's Docker-compatible API (the
+    user's choice over a dind container or a moby-based image). Proven first on a throwaway VM
+    (150, same secret and labels, old runner01 stopped meanwhile) through a throwaway branch:
+    app-images built and pushed, bootc-base built, ran bootc-image-builder, passed the KVM boot
+    and upgrade tests and published its disk. What it took:
+      - workflows build through a pinned `docker-container` BuildKit builder (buildx's default
+        driver needs Docker's own daemon); works on both runners;
+      - `/run/docker.sock` linked to podman's socket: the runner hands jobs the socket by the path
+        it sees, and podman otherwise bind-mounts a fresh empty directory there (first two spike
+        runs failed within seconds);
+      - SELinux separation off between the box's containers (`containers.conf.d`);
+      - the job image pulled straight from ghcr.io when the Zot cache fails it: Zot answered 503
+        for its platform manifest, and podman doesn't fall back to the upstream registry on an
+        error from a mirror (`CONTAINERS_REGISTRIES_CONF=/dev/null` for that one pull). Worth a
+        look at Zot (aptcache01) separately.
+    The runner config is assembled on the VM from the shared secret (the UUID is its first 16
+    characters). `.163`'s reservation is off.
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.

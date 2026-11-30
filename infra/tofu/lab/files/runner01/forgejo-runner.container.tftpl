@@ -1,0 +1,28 @@
+# Quadlet: the Forgejo Actions runner. Jobs run in containers on this VM's podman, driven through
+# its Docker-compatible API (podman.socket), which the runner also mounts into every job
+# container (docker_host: automount): release jobs build images with buildx and run the
+# privileged bits of the bootc pipeline as sibling containers. That is root on this VM for any
+# job, which is why the VM is a dedicated build box (tofu/lab/runner01.tf).
+[Unit]
+Description=Forgejo Actions runner
+Wants=network-online.target podman.socket
+After=network-online.target podman.socket
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=forgejo-runner
+Image=${image}
+# Host networking so job containers reach the cache server on the VM's own address.
+Network=host
+User=0:0
+Volume=/var/lib/forgejo-runner:/data
+Volume=/run/podman/podman.sock:/var/run/docker.sock
+Exec=forgejo-runner daemon --config /data/config.yml
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
