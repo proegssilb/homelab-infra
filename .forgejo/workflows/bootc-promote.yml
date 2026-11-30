@@ -1,7 +1,6 @@
 # Daily: promote bootc-base:canary to :stable once the canary VMs have run it for a
 # day, healthy (.forgejo/scripts/bootc_promote.py). bootc-base.yml runs the same check
-# before each release-branch build. Scheduled workflows run only from the default
-# branch, so this one starts working once the bootc migration branch merges.
+# before each release build. Scheduled workflows run only from the default branch (main).
 name: bootc-promote
 
 on:
@@ -14,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      RELEASE_BRANCH: worktree-bootc-migration-spec
+      RELEASE_BRANCH: main
     steps:
       - uses: actions/checkout@v4
 

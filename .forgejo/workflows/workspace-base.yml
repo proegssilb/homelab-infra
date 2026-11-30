@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      RELEASE_BRANCH: worktree-bootc-migration-spec
+      RELEASE_BRANCH: main
       BUILDER: docker.io/library/debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
     steps:
       - uses: actions/checkout@v4

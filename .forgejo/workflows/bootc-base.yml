@@ -13,8 +13,7 @@
 # other -> bootc-base:branch-<sha12>; same tests (upgrading from the newest earlier disk
 #          when there's no canary); disk published if they pass; never candidate/canary.
 #
-# RELEASE_BRANCH is the bootc migration branch until it merges; then it becomes main
-# (one line, below and in bootc-promote.yml).
+# RELEASE_BRANCH is main (one line, below and in the other workflows).
 #          Any branch push touching the image runs it: Forgejo only lists (and offers
 #          "Run workflow" for) workflows on the default branch, so dispatch can't reach
 #          a workflow that exists only on a branch.
@@ -42,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      RELEASE_BRANCH: worktree-bootc-migration-spec
+      RELEASE_BRANCH: main
       BIB: quay.io/centos-bootc/bootc-image-builder:latest
       PODMAN: quay.io/podman/stable:latest
     steps:
