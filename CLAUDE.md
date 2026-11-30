@@ -65,8 +65,8 @@ key, a client secret) is added in Bitwarden by hand. Then name it where it's use
 ### Git remotes
 
 Forgejo (`minifig/homelab-infra` on `code.<domain>`) is the primary remote and the only place to
-push. GitHub is a publish-only push mirror (Forgejo pushes to it over SSH with a deploy key, on every
-commit). Never push to GitHub directly and never pull the repo from GitHub as a workaround: a Forgejo
+push. GitHub is a publish-only push mirror (Forgejo pushes to it over SSH with a deploy key, every
+8 hours: GitHub lags Forgejo by up to that). Never push to GitHub directly and never pull the repo from GitHub as a workaround: a Forgejo
 outage is an incident to fix, not to route around. CI runs on Forgejo Actions (runner01, podman's Docker API) from
 `.forgejo/workflows/`. There are no GitHub workflows (Forgejo would run `.github/workflows/` when
 `.forgejo/workflows/` is missing).
@@ -102,7 +102,10 @@ roles; new work goes in Tofu and the images.
 Modules: `tofu/modules/bootc_vm` (every lab VM) and `tofu/modules/vm_firewall` (a VM's Proxmox
 firewall: inbound DROP plus admin SSH, the node_exporter scrape and the caller's rules).
 
-Not in any state: blade02, the hand-made ollama VM (100, on grunt) and the syncer LXC (101).
+Not in any state, by exception: blade02, the hand-made ollama VM (100, on grunt; GPU-specific) and the
+syncer LXC (101; its migration is pending). ollama and the Coder workspaces made before Phase 6 still
+name the hand-made cephfs vendor snippet `snippets/userconfig.yaml`: keep it until they're gone
+(Proxmox won't start a VM whose snippet is missing).
 
 ### VM networking (critical)
 
