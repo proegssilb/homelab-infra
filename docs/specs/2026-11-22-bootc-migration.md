@@ -677,6 +677,8 @@ templates 901/902, rewrite CLAUDE.md's architecture section.
     - The snippet stays: ollama (100), the four workspaces made before this (1000–1003) and two
       hand-made guests, `numa-test` (102) and `tsexit` (999), still name it, and Proxmox won't
       start a VM whose snippet is missing.
+    - Templates 901 (debian13-template) and 902 (docker-template, unused) are deleted, with
+      `cephfs:snippets/cloudinit-docker.yaml`, which only 902 named. **Phase 6 complete.**
 
 ## Open items
 
