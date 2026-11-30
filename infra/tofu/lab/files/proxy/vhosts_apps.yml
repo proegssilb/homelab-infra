@@ -172,9 +172,9 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      # Public alias (dev) differs from the VM hostname (coder) so it doesn't
-      # collide with the VM's own DHCP-registered DNS name.
-      - "coder.{{ homelab_domain }}:7080"
+      # Public alias (dev) differs from the VM hostname (coder, a bootc VM named
+      # in the lab zone).
+      - "coder.{{ lab_dns_zone }}:7080"
     access_deny: []   # workspace agents connect back to Coder here
 
   - name: homeassistant

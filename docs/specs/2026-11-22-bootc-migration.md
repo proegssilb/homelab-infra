@@ -205,7 +205,7 @@ channel (HA, `.112`, behind proxy01 via `ittools.<lab zone>`). The recipe is
 `docs/migrating-a-vm-to-bootc.md`. Lab DHCP pool is now `.20–.99`; **temporary UniFi fixed-IP
 reservations** keep the not-yet-migrated DHCP VMs at their old addresses, each removed when its VM
 migrates (MAC `02:00:00:00:00:xx`): nextcloud .148, forgejo .151,
-coder .162, runner01 .163, mcpgw .164, coderdb .165 (ittools' .157, searxng's .156, homepage's .161,
+runner01 .163, mcpgw .164 (coder's .162, coderdb's .165, ittools' .157, searxng's .156, homepage's .161,
 actual's .158, freshrss' .154, mealie's .153, anamnesis' .159, homeassistant's .160 and immich's .155 already removed). Found on the
 way: an install disk older than the host-key publisher can't be pushed to, so the install disk is
 bumped deliberately and `ignore_changes` keeps that from rebuilding existing VMs.
@@ -592,7 +592,24 @@ import in lab, re-point names/policies, verify against a before-snapshot, reboot
     made once); the superuser is refused over TCP. Phase 4 complete.
 
 **5. High stakes**: forgejo (106; hosts the registry, so VMs can't update while it's down),
-runner01 (118), coderdb (120), coder (116), egress01 (117), mcpgw (119).
+runner01 (118), coderdb (120), coder (116), egress01 (117), mcpgw (119). Order, lowest risk
+first: coderdb + coder together (their firewalls name each other), mcpgw, egress01, runner01,
+forgejo last. Firewalls of bootc VMs come from `modules/vm_firewall` (peers by static address,
+created after the first push).
+  - Step 1 (2026-11-30), **coderdb + coder**: coderdb in place (pg01's pattern; the shared files
+    are now `files/postgres/`), dump/restore of the `coder` database, exact counts identical on
+    all 119 tables; coder rebuilt fresh at `.116` (its OS disk held only caches; the template
+    moved to `tofu/lab/files/coder/proxmox-vm/`, pushed by `coder-setup.py`). Coder outage
+    00:26–00:52Z; running workspaces' agents reconnected on their own. Found on the way:
+      - destroying bpg's `firewall_options` doesn't turn a VM's firewall off: VM 120 came back
+        with input DROP and no rules and the push waited on SSH until it was switched off by hand
+        (`enable = 0`). Before moving a firewalled pets VM, turn its firewall off first.
+      - `pg_restore --clean --if-exists` into an empty database fails (the drops name types that
+        don't exist yet); a fresh database takes a plain restore.
+      - proxy01's push ran `proxy-coder-allow` (which reloads nginx when the list changes) before
+        restarting nginx; a reload can't read files the push just wrote (the `:Z` label comes
+        with the restart), so the push failed while the old nginx kept serving. The push now
+        writes the list with `--no-reload` and the restart loads it.
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.

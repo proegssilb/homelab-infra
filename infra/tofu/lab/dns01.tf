@@ -88,6 +88,8 @@ resource "dns_a_record_set" "bootc" {
     immich        = module.immich.ip
     nextcloud     = module.nextcloud.ip
     pg01          = module.pg01.ip
+    coderdb       = module.coderdb.ip
+    coder         = module.coder.ip
   }
 
   zone      = "${local.zone}."

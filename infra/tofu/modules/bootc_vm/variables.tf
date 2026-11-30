@@ -99,6 +99,12 @@ variable "usb_mappings" {
   default     = []
 }
 
+variable "firewall" {
+  description = "Turn on the Proxmox firewall on the VM's NIC. The rules and options are the caller's (proxmox_virtual_environment_firewall_*), e.g. tofu/lab/coder.tf."
+  type        = bool
+  default     = false
+}
+
 variable "install_disk_id" {
   description = "Proxmox file ID of the bootc-base install disk (an `import` file, e.g. from proxmox_download_file)."
   type        = string

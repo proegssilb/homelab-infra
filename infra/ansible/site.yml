@@ -177,21 +177,6 @@
   roles:
     - homepage
 
-# Before Coder: its database has to be up when Coder starts.
-- name: PostgreSQL for Coder — coderdb
-  hosts: coder_postgres
-  become: true
-  gather_facts: true
-  roles:
-    - postgresql
-
-- name: Coder — remote dev environments
-  hosts: coder_app
-  become: true
-  gather_facts: true
-  roles:
-    - coder
-
 - name: MCP gateway — agentgateway (Authentik login, per-tool rules)
   hosts: agentgateway_app
   become: true

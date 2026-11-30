@@ -1,8 +1,8 @@
-# pg01's PostgreSQL settings (tofu/lab/pg01.tf). Tuning as the Debian VM's Ansible role had it
-# (8 GiB VM). Everything unset here keeps PostgreSQL's default.
+# PostgreSQL settings for pg01 and coderdb (files/postgres/, tuning per VM in tofu/lab/<vm>.tf,
+# as the Debian VMs' Ansible role had it). Everything unset here keeps PostgreSQL's default.
 listen_addresses = '*'
 port = 5432
-max_connections = 200
+max_connections = ${max_connections}
 unix_socket_directories = '/var/run/postgresql'
 
 hba_file = '/etc/postgresql/pg_hba.conf'
@@ -13,10 +13,10 @@ ssl_cert_file = '/etc/postgresql/tls/server.crt'
 ssl_key_file = '/etc/postgresql/tls/server.key'
 password_encryption = scram-sha-256
 
-shared_buffers = 2GB
-effective_cache_size = 6GB
+shared_buffers = ${shared_buffers}
+effective_cache_size = ${effective_cache_size}
 work_mem = 10MB
-maintenance_work_mem = 512MB
+maintenance_work_mem = ${maintenance_work_mem}
 wal_buffers = 16MB
 checkpoint_completion_target = 0.9
 min_wal_size = 1GB

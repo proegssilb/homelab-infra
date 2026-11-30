@@ -245,6 +245,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     mac_address = local.mac_address
     bridge      = var.network.bridge
     model       = "virtio"
+    firewall    = var.firewall
   }
 
   initialization {

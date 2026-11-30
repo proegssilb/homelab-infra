@@ -1,9 +1,11 @@
-# pg01 client authentication (tofu/lab/pg01.tf). First match wins.
+# Client authentication for pg01 and coderdb (files/postgres/). First match wins.
 # TYPE  DATABASE  USER      ADDRESS          METHOD
 # The container's own socket: the push's setup and the nightly dumps (podman exec).
 local   all       all                        trust
 # The superuser never logs in over the network.
 host    all       postgres  0.0.0.0/0        reject
 host    all       postgres  ::/0             reject
-# The apps, from the lab subnet only.
-host    all       all       ${lab_subnet}    scram-sha-256
+# The clients (tofu/lab/<vm>.tf), scram only.
+%{ for c in clients ~}
+host    ${c.database}  ${c.user}  ${c.address}  scram-sha-256
+%{ endfor ~}

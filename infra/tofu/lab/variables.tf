@@ -91,3 +91,21 @@ variable "pg01_backup_nfs" {
     error_message = "pg01_backup_nfs holds a literal value: no Ansible {{ placeholders }} (Tofu doesn't expand them)."
   }
 }
+
+variable "admin_sources" {
+  description = "Addresses allowed in on SSH through the VM firewalls (modules/vm_firewall): where Tofu pushes from. Same value as pets' agentsvc_admin_sources."
+  type        = list(string)
+}
+
+variable "coder_workspace_nodes" {
+  description = "Proxmox nodes for Coder workspaces (coder.tf): the node holding coder-template (VM 903, pets' template_node) and the nodes workspaces may land on."
+  type = object({
+    template_node = string
+    nodes         = list(string)
+  })
+}
+
+variable "agents_cidr" {
+  description = "Coder workspace subnet (UniFi Agents, VLAN 30), e.g. 10.0.30.0/24: Coder SSHes into it, and egress01 serves it."
+  type        = string
+}

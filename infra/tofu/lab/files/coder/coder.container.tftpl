@@ -1,0 +1,57 @@
+# Quadlet: the Coder server (dev.<domain> through proxy01). Its state is all in the database on
+# coderdb; the coder-home volume only caches Terraform providers and the site. No container
+# socket in here: workspaces are Proxmox VMs, and a socket would hand this container root on the
+# host. Secrets are Podman secrets (tofu/lab/coder.tf).
+[Unit]
+Description=Coder
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=coder
+Image=${image}
+PublishPort=7080:7080
+PublishPort=2112:2112
+Volume=coder-home:/home/coder
+Volume=/var/lib/coder/workspace-ssh:/etc/coder-workspaces:ro,Z
+Volume=/etc/coder/templates:/coder-templates:ro,z
+Environment=CODER_HTTP_ADDRESS=0.0.0.0:7080
+Environment=CODER_ACCESS_URL=https://dev.${domain}
+Environment=CODER_TELEMETRY_ENABLE=false
+Environment=CODER_PROMETHEUS_ENABLE=true
+Environment=CODER_PROMETHEUS_ADDRESS=0.0.0.0:2112
+# Coder ships a default GitHub OAuth app (login via coder.com's app). Off: logins go through
+# Authentik, which limits them to coder-users.
+Environment=CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE=false
+# Login through Authentik (tofu/pets/authentik_apps.tf). Password login stays on for coder-admin,
+# the Owner the push logs in as to push templates.
+Environment=CODER_OIDC_ISSUER_URL=https://auth.${domain}/application/o/coder/
+Environment=CODER_OIDC_CLIENT_ID=coder
+Environment="CODER_OIDC_SIGN_IN_TEXT=Sign in with Authentik"
+# offline_access gets a refresh token from Authentik. Without one Coder ends the session when the
+# access token expires (minutes), however active the user is.
+Environment=CODER_OIDC_SCOPES=openid,profile,email,offline_access
+Environment=CODER_OIDC_ALLOW_SIGNUPS=true
+# Authentik runs no email-verification flow here, so its tokens carry email_verified=false and
+# Coder would refuse every login. Authentik is the trust root (same call as mealie). Matching
+# emails don't take over password accounts: Coder refuses a login whose type doesn't match.
+Environment=CODER_OIDC_IGNORE_EMAIL_VERIFIED=true
+# Read by the bpg/proxmox provider in workspace templates.
+Environment=PROXMOX_VE_ENDPOINT=https://proxmox.${domain}/
+Environment=PROXMOX_VE_USERNAME=coder@pve
+# Read by the svalabs/forgejo provider: the deploy-key proxy on proxy01 and Coder's token for it
+# (not a Forgejo token).
+Environment=FORGEJO_HOST=https://code.${domain}:9443
+Secret=coder-db-url,type=env,target=CODER_PG_CONNECTION_URL
+Secret=coder-oidc-secret,type=env,target=CODER_OIDC_CLIENT_SECRET
+Secret=coder-proxmox-password,type=env,target=PROXMOX_VE_PASSWORD
+Secret=coder-forgejo-keys-token,type=env,target=FORGEJO_API_TOKEN
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

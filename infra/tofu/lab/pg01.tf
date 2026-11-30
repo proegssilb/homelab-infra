@@ -10,7 +10,9 @@ locals {
   pg01_data_dir = "/var/lib/postgresql"
   pg01_dump_dir = "/var/lib/pg_backups"
   pg01_files    = "${path.module}/files/pg01"
-  pg01_image    = "docker.io/library/postgres:17.12"
+  # Container, config, pg_hba, setup script and greenboot check shared with coderdb.
+  pg_files   = "${path.module}/files/postgres"
+  pg01_image = "docker.io/library/postgres:17.12"
   # App => setup (pg-setup.py); each app's DB password is Bitwarden all/<app>_db_pass.
   pg01_apps = {
     mealie        = { extensions = ["pg_trgm"] }
@@ -48,16 +50,16 @@ module "pg01" {
   registry_mirror = local.common.registry_mirror
 
   files = [
-    { path = "/etc/containers/systemd/postgres.container", content = templatefile("${local.pg01_files}/postgres.container.tftpl", { image = local.pg01_image, data_dir = local.pg01_data_dir }) },
-    { path = "/etc/pg01/postgresql.conf", content = file("${local.pg01_files}/postgresql.conf.tftpl") },
-    { path = "/etc/pg01/pg_hba.conf", content = templatefile("${local.pg01_files}/pg_hba.conf.tftpl", { lab_subnet = var.network.subnet }) },
+    { path = "/etc/containers/systemd/postgres.container", content = templatefile("${local.pg_files}/postgres.container.tftpl", { image = local.pg01_image, data_dir = local.pg01_data_dir, conf_dir = "/etc/pg01", description = "the shared PostgreSQL for mealie, freshrss, anamnesis and homeassistant" }) },
+    { path = "/etc/pg01/postgresql.conf", content = templatefile("${local.pg_files}/postgresql.conf.tftpl", { max_connections = 200, shared_buffers = "2GB", effective_cache_size = "6GB", maintenance_work_mem = "512MB" }) },
+    { path = "/etc/pg01/pg_hba.conf", content = templatefile("${local.pg_files}/pg_hba.conf.tftpl", { clients = [{ database = "all", user = "all", address = var.network.subnet }] }) },
     { path = "/etc/pg01/pg_ident.conf", content = "# No ident maps (tofu/lab/pg01.tf).\n" },
-    { path = "/etc/pg01/setup.json", content = jsonencode({ apps = local.pg01_apps }) },
-    { path = "/etc/pg01/pg-setup.py", content = file("${local.pg01_files}/pg-setup.py"), mode = "0755" },
+    { path = "/etc/pg01/setup.json", content = jsonencode({ apps = local.pg01_apps, secrets_dir = "/run/homelab-pg01" }) },
+    { path = "/etc/pg01/pg-setup.py", content = file("${local.pg_files}/pg-setup.py"), mode = "0755" },
     { path = "/etc/systemd/system/var-lib-pg_backups.mount", content = templatefile("${local.pg01_files}/var-lib-pg_backups.mount.tftpl", var.pg01_backup_nfs) },
     # Without the share, a dump must fail (PostgresBackupStale), never land on the OS disk.
     { path = "/etc/systemd/system/homelab-pg-dump@postgres.service.d/mount.conf", content = "[Unit]\nRequiresMountsFor=${local.pg01_dump_dir}\n" },
-    { path = "/etc/greenboot/check/required.d/50-postgres.sh", content = file("${local.pg01_files}/50-postgres.sh"), mode = "0755" },
+    { path = "/etc/greenboot/check/required.d/50-postgres.sh", content = file("${local.pg_files}/50-postgres.sh"), mode = "0755" },
   ]
 
   run = [

@@ -1,7 +1,8 @@
 # Coder template: one Proxmox VM per workspace, VMID 1000-1999.
 #
-# Pushed by the coder Ansible role. Proxmox credentials (coder@pve, fenced to
-# the "coder" pool) come from PROXMOX_VE_* in the Coder server's environment.
+# Pushed to Coder by the coder VM's push (tofu/lab/coder.tf, files/coder/coder-setup.py), with
+# the variables Tofu renders. Proxmox credentials (coder@pve, fenced to the "coder" pool) come
+# from PROXMOX_VE_* in the Coder server's environment.
 #
 # Agent bootstrap: cloud-init adds a Coder-owned SSH key for user "coder"; on
 # every start, Coder SSHes in and (re)writes the agent's token + systemd unit.

@@ -145,7 +145,7 @@ module "proxy" {
       { path = "/etc/homelab/proxy/proxy-coder-allow.py", source = "${local.proxy_files}/proxy-coder-allow.py", mode = "0755" },
       {
         path    = "/etc/systemd/system/proxy-coder-allow.service"
-        content = templatefile("${local.proxy_files}/proxy-coder-allow.service.tftpl", { coder_host = "coder.${var.domain}" })
+        content = templatefile("${local.proxy_files}/proxy-coder-allow.service.tftpl", { coder_host = "coder.${var.zone}" })
       },
       { path = "/etc/systemd/system/proxy-coder-allow.timer", source = "${local.proxy_files}/proxy-coder-allow.timer" },
       {
@@ -183,7 +183,7 @@ module "proxy" {
   # config test, then the (re)start. A config nginx rejects fails the apply while the running
   # nginx keeps the old one.
   run_after_secrets = [
-    "systemctl start proxy-coder-allow.service",
+    "python3 /etc/homelab/proxy/proxy-coder-allow.py coder.${var.zone} --no-reload",
     "${local.proxy_certbot_run} certonly --non-interactive --agree-tos --register-unsafely-without-email --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini --cert-name ${var.domain} --keep-until-expiring -d '*.${var.domain}' -d ${var.domain}",
     local.proxy_nginx_test,
     "systemctl enable --now certbot-renew.timer proxy-coder-allow.timer",

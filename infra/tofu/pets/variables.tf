@@ -62,23 +62,14 @@ variable "agentsvc_admin_sources" {
 }
 
 variable "coder_proxmox_password" {
-  description = "Password for coder@pve (Coder's workspace provisioner). Set via TF_VAR_coder_proxmox_password in .env; must match coder_proxmox_password in ansible host_vars/coder.yml."
+  description = "Password for coder@pve (Coder's workspace provisioner). Set via TF_VAR_coder_proxmox_password in .env; the coder VM reads the same Bitwarden item (coder/coder_proxmox_password, tofu/lab/coder.tf)."
   type        = string
   sensitive   = true
 }
 
-# ── Coder server VM firewall (coder_firewall.tf) ───────────────────────────────
-# Lab peers are resolved from DNS there. Admin SSH and the node_exporter scrape
-# reuse agentsvc_admin_sources and the Prometheus host (local.scrape_source, agentsvc.tf).
-
 variable "zone" {
   description = "The lab DNS zone bootc VMs are named in (tofu/lab var.zone, e.g. l.example.com). Set in terraform.tfvars."
   type        = string
-}
-
-variable "lab_dns_servers" {
-  description = "DNS servers Lab VMs get by DHCP (the UniFi gateway, which has no DNS name of its own). Set in terraform.tfvars."
-  type        = list(string)
 }
 
 variable "agentgateway_ui_client_secret" {

@@ -26,7 +26,7 @@ locals {
     hypervisors    = sort(keys(local.static_inventory.hypervisors.hosts))
     bootstrap      = sort(keys(local.static_inventory.bootstrap.hosts))
     ceph_mgr_hosts = ["pxmx01", "pxmx03"] # nodes running a Ceph mgr (Prometheus module on 9283)
-    coder_target   = "coder.${var.domain}:2112"
+    coder_target   = "coder.${var.zone}:2112"
     nut_targets    = [{ name = "ups-pxmx01", address = "upsmon01.${local.zone}:9199", ups = "ups" }]
     vhosts = [for v in local.proxy_vhosts : {
       name        = v.name

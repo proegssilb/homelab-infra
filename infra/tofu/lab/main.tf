@@ -89,6 +89,8 @@ locals {
     immich        = module.immich.vmid
     nextcloud     = module.nextcloud.vmid
     pg01          = module.pg01.vmid
+    coderdb       = module.coderdb.vmid
+    coder         = module.coder.vmid
   }
 }
 
@@ -97,5 +99,5 @@ resource "proxmox_haresource" "vm" {
   resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual, module.freshrss, module.mealie, module.anamnesis, module.homeassistant, module.immich, module.nextcloud, module.pg01]
+  depends_on = [module.dns01, module.ittools, module.aptcache01, module.authentik, module.garage_apps, module.obs01, module.obs02, module.obs03, module.tsrouter, module.proxy, module.searxng, module.homepage, module.actual, module.freshrss, module.mealie, module.anamnesis, module.homeassistant, module.immich, module.nextcloud, module.pg01, module.coderdb, module.coder]
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/python3
-"""pg01's roles and databases, applied by the push after PostgreSQL starts (tofu/lab/pg01.tf).
+"""Roles and databases of a Postgres VM (pg01, coderdb), applied by the push after PostgreSQL
+starts (files/postgres/; tofu/lab/<vm>.tf pushes it with a setup.json beside it).
 
 Idempotent: creates each app's login role and database (owned by the role) if missing, sets the
 role's password from Bitwarden on every run, and creates the extensions an app needs. Passwords
-come from /run/homelab-pg01/<app> (written by the push, deleted here) and reach psql on stdin,
+come from <secrets_dir>/<app> (setup.json; written by the push, deleted here) and reach psql on stdin,
 never on a command line. Prints no secrets. A restored database keeps its data: nothing here
 drops or rewrites anything but passwords.
 """
@@ -13,8 +14,8 @@ import subprocess
 import sys
 import time
 
-CFG = json.load(open("/etc/pg01/setup.json"))
-SECRETS = "/run/homelab-pg01"
+CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup.json")))
+SECRETS = CFG["secrets_dir"]
 
 
 def psql(sql: str, db: str = "postgres") -> None:

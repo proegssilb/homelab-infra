@@ -34,3 +34,12 @@ anamnesis_bootstrap_admin = "your-authentik-username"
 
 # pg01's nightly dumps go to this NFS export on the backup NAS (pg01.tf).
 pg01_backup_nfs = { server = "nas.example.com", path = "/srv/pg-backups" }
+
+# Where Tofu pushes from: allowed in on SSH by the VM firewalls (coder, coderdb, ...).
+admin_sources = ["10.0.7.7"]
+
+# Coder workspace subnet (UniFi Agents, VLAN 30).
+agents_cidr = "10.0.30.0/24"
+
+# Where Coder clones workspaces from (coder-template's node) and may place them.
+coder_workspace_nodes = { template_node = "pve01", nodes = ["pve01", "pve02"] }
