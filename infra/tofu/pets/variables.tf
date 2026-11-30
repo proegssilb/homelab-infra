@@ -4,13 +4,8 @@ variable "proxmox_node" {
   default     = "pve01"
 }
 
-variable "template_id" {
-  description = "VMID of the cloud-init template to clone from."
-  type        = number
-}
-
 variable "template_node" {
-  description = "Proxmox node that hosts the template. Required when the template lives on a different node than var.proxmox_node."
+  description = "Proxmox node for the Coder workspace template VM 903 (default: var.proxmox_node)."
   type        = string
   default     = ""
 }
