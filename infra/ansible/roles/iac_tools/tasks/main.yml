@@ -1,0 +1,134 @@
+---
+# IaC tools on the DR node (see defaults/main.yml). arm64 only for now (blade02).
+
+- name: Require an arm64 host
+  ansible.builtin.assert:
+    that: ansible_architecture == "aarch64"
+    fail_msg: "iac_tools pins arm64 downloads; add the {{ ansible_architecture }} checksums first."
+
+# keyutils: bw-run keeps the unlocked session in the kernel keyring (keyctl).
+# python3-packaging: Ansible's pip module needs it on the host.
+- name: Install packages
+  ansible.builtin.apt:
+    name: [git, keyutils, openssh-client, python3-venv, python3-packaging, python3-yaml, xz-utils, curl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the tools directory
+  ansible.builtin.file:
+    path: "{{ iac_tools_dir }}"
+    state: directory
+    mode: "0755"
+
+# ── OpenTofu ────────────────────────────────────────────────────────────────────
+- name: Download OpenTofu
+  ansible.builtin.get_url:
+    url: "https://github.com/opentofu/opentofu/releases/download/v{{ iac_tools_tofu_version }}/tofu_{{ iac_tools_tofu_version }}_linux_arm64.tar.gz"
+    dest: "{{ iac_tools_dir }}/tofu_{{ iac_tools_tofu_version }}_linux_arm64.tar.gz"
+    checksum: "sha256:{{ iac_tools_tofu_sha256 }}"
+    mode: "0644"
+
+- name: Create the OpenTofu directory
+  ansible.builtin.file:
+    path: "{{ iac_tools_dir }}/tofu-{{ iac_tools_tofu_version }}"
+    state: directory
+    mode: "0755"
+
+- name: Unpack OpenTofu
+  ansible.builtin.unarchive:
+    src: "{{ iac_tools_dir }}/tofu_{{ iac_tools_tofu_version }}_linux_arm64.tar.gz"
+    dest: "{{ iac_tools_dir }}/tofu-{{ iac_tools_tofu_version }}"
+    remote_src: true
+    creates: "{{ iac_tools_dir }}/tofu-{{ iac_tools_tofu_version }}/tofu"
+
+# ── just ────────────────────────────────────────────────────────────────────────
+- name: Download just
+  ansible.builtin.get_url:
+    url: "https://github.com/casey/just/releases/download/{{ iac_tools_just_version }}/just-{{ iac_tools_just_version }}-aarch64-unknown-linux-musl.tar.gz"
+    dest: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}.tar.gz"
+    checksum: "sha256:{{ iac_tools_just_sha256 }}"
+    mode: "0644"
+
+- name: Create the just directory
+  ansible.builtin.file:
+    path: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}"
+    state: directory
+    mode: "0755"
+
+- name: Unpack just
+  ansible.builtin.unarchive:
+    src: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}.tar.gz"
+    dest: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}"
+    remote_src: true
+    creates: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}/just"
+
+# ── Node + Bitwarden CLI ────────────────────────────────────────────────────────
+- name: Download Node
+  ansible.builtin.get_url:
+    url: "https://nodejs.org/dist/v{{ iac_tools_node_version }}/node-v{{ iac_tools_node_version }}-linux-arm64.tar.xz"
+    dest: "{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64.tar.xz"
+    checksum: "sha256:{{ iac_tools_node_sha256 }}"
+    mode: "0644"
+
+- name: Unpack Node
+  ansible.builtin.unarchive:
+    src: "{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64.tar.xz"
+    dest: "{{ iac_tools_dir }}"
+    remote_src: true
+    creates: "{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64/bin/node"
+
+# Its own prefix per version, so a bump never half-overwrites the old one.
+- name: Install the Bitwarden CLI
+  ansible.builtin.command:
+    argv:
+      - "{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64/bin/npm"
+      - install
+      - --global
+      - --prefix
+      - "{{ iac_tools_dir }}/bw-{{ iac_tools_bw_version }}"
+      - --no-fund
+      - --no-audit
+      - "@bitwarden/cli@{{ iac_tools_bw_version }}"
+    creates: "{{ iac_tools_dir }}/bw-{{ iac_tools_bw_version }}/bin/bw"
+  environment:
+    PATH: "{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64/bin:/usr/bin:/bin"
+
+# npm's bin script runs `node` from PATH; this wrapper pins it to the Node above.
+- name: Install the bw wrapper
+  ansible.builtin.copy:
+    dest: "{{ iac_tools_dir }}/bw"
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Bitwarden CLI {{ iac_tools_bw_version }} on Node {{ iac_tools_node_version }} (roles/iac_tools).
+      PATH="{{ iac_tools_dir }}/node-v{{ iac_tools_node_version }}-linux-arm64/bin:$PATH" exec "{{ iac_tools_dir }}/bw-{{ iac_tools_bw_version }}/bin/bw" "$@"
+
+# ── Ansible (+ the Python modules the scripts and the Proxmox inventory use) ────
+- name: Install Ansible in its own virtualenv
+  ansible.builtin.pip:
+    name:
+      - "ansible=={{ iac_tools_ansible_version }}"
+      - requests
+      - pyyaml
+    virtualenv: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}"
+    virtualenv_command: python3 -m venv
+
+# ── Links ───────────────────────────────────────────────────────────────────────
+- name: Link the tools into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ item.src }}"
+    dest: "/usr/local/bin/{{ item.name }}"
+    state: link
+    force: true
+  loop:
+    - { name: tofu, src: "{{ iac_tools_dir }}/tofu-{{ iac_tools_tofu_version }}/tofu" }
+    - { name: just, src: "{{ iac_tools_dir }}/just-{{ iac_tools_just_version }}/just" }
+    - { name: bw, src: "{{ iac_tools_dir }}/bw" }
+    - { name: ansible, src: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}/bin/ansible" }
+    - { name: ansible-playbook, src: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}/bin/ansible-playbook" }
+    - { name: ansible-inventory, src: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}/bin/ansible-inventory" }
+    - { name: ansible-vault, src: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}/bin/ansible-vault" }
+    - { name: ansible-galaxy, src: "{{ iac_tools_dir }}/ansible-{{ iac_tools_ansible_version }}/bin/ansible-galaxy" }
+  loop_control:
+    label: "{{ item.name }}"

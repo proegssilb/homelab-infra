@@ -34,6 +34,7 @@
     - garage
     - tofu_state_backup
     - bootc_disk_mirror
+    - iac_tools
 
 - name: Garage — general-purpose app object storage
   hosts: garage_app

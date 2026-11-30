@@ -1,0 +1,25 @@
+---
+# The tools `just` recipes need, so blade02 (the DR node) can run the IaC on its own:
+# just, OpenTofu, Ansible, the Bitwarden CLI (scripts/bw-run) and the Python modules the
+# scripts import. Versions follow the repo's .tool-versions (the workstation uses asdf);
+# bump them together. Every download is checked against the upstream checksum below.
+# Installed under /opt/iac-tools/<tool>-<version>, linked into /usr/local/bin.
+#
+# Not installed here: the checkout, .env and the vault password file (the user's), and the SSH
+# key for pushes (forward the workstation's agent, or put the admin key on blade02 by hand).
+
+iac_tools_dir: /opt/iac-tools
+
+iac_tools_tofu_version: "1.10.10"
+iac_tools_tofu_sha256: cea25e126cc3428aec4bfb7c0e7acf117b4335c12160f4e4dbecd327a3f29bee # linux_arm64
+
+iac_tools_just_version: "1.59.0"
+iac_tools_just_sha256: 23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d # aarch64 musl
+
+iac_tools_ansible_version: "14.5.0"
+
+# The Bitwarden CLI has no native arm64 build: the npm package, on Node (Debian's 20 is too
+# old for it: it needs 22+).
+iac_tools_bw_version: "2026.11.1"
+iac_tools_node_version: "22.23.5"
+iac_tools_node_sha256: 2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09 # linux-arm64
