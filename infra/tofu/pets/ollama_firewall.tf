@@ -3,7 +3,7 @@
 # The VM itself is hand-managed and isn't in any tofu state; only this fence
 # is. Ollama (11434) and PolyStrata (18081) listen on the VM's address so the
 # MCP gateway can serve them to Coder workspaces (agentgateway's `llm`
-# section, roles/agentgateway). Ollama has no authentication of its own, so
+# section, tofu/lab/mcpgw.tf). Ollama has no authentication of its own, so
 # both model ports admit mcpgw and nobody else; everything else on the VM
 # (SSH, Open WebUI) keeps the default ACCEPT it had before this file.
 #
@@ -12,7 +12,7 @@
 
 data "dns_a_record_set" "ollama_peer" {
   for_each = toset(["mcpgw"])
-  host     = "${each.key}.${var.domain}"
+  host     = "${each.key}.${var.zone}" # a bootc VM (tofu/lab/mcpgw.tf), named in the lab zone
 }
 
 locals {

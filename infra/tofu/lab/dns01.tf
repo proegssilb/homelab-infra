@@ -90,6 +90,7 @@ resource "dns_a_record_set" "bootc" {
     pg01          = module.pg01.ip
     coderdb       = module.coderdb.ip
     coder         = module.coder.ip
+    mcpgw         = module.mcpgw.ip
   }
 
   zone      = "${local.zone}."

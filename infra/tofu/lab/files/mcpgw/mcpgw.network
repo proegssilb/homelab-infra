@@ -1,0 +1,3 @@
+# Quadlet: the private network agentgateway reaches coder-authz on (by container name).
+[Network]
+NetworkName=mcpgw

@@ -1,0 +1,136 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+# Rendered by Tofu (tofu/lab/mcpgw.tf) — do not edit on the VM.
+#
+# hybrid storage: this file is the read-only baseline (the IaC half). Anything
+# added in the UI is stored in /data/data.db and layered on top; the UI can add
+# to sections that exist here but can't replace what this file defines.
+config:
+  storage:
+    mode: hybrid
+  database:
+    url: sqlite:///data/data.db
+
+# Authentik's `sub` is an opaque hash, so name the caller (and their groups)
+# in every access log line. A refused tool call logs
+# reason=Authorization error="mcp: authorization denied for tool: <name>";
+# so does a tool that doesn't exist (callers can't probe for hidden tools).
+frontendPolicies:
+  accessLog:
+    add:
+      user: 'jwt.preferred_username'
+      groups: 'jwt.groups'
+      # A tool that fails still answers HTTP 200 (MCP reports isError inside
+      # the result), so without this a failed call logs like a success.
+      tool_is_error: 'mcp.tool.result.isError'
+      # Tool arguments ('mcp.tool.arguments') are deliberately not logged:
+      # they can carry private content into Loki. Opt in per need.
+      # LLM routes: which workspace agent (a short hash of its Coder token,
+      # set by coder-authz) and which model. Prompts are not logged.
+      coder_agent: 'extauthz.agent'
+
+gateways:
+  mcp:
+    port: ${mcp_port}
+  ui:
+    port: ${ui_port}
+
+# The UI and its /api, behind an Authentik login. Only the admin group gets
+# in at all (the docs' example lets everyone read; that would expose config).
+ui:
+  gateways: [ui]
+  policies:
+    oidc:
+      issuer: ${authentik_url}/application/o/${ui_client_id}/
+      clientId: ${ui_client_id}
+      clientSecret: $${UI_CLIENT_SECRET}
+      redirectURI: https://${admin_host}/oauth/callback
+      scopes: [profile, email, groups]
+    authorization:
+      rules:
+      - allow: '"${admin_group}" in jwt.groups'
+
+mcp:
+  gateways: [mcp]
+  policies:
+    # Every MCP request needs an Authentik token. The authentik adapter serves
+    # the OAuth metadata MCP clients discover, and answers their client
+    # registration with the pre-registered public client (Authentik has no
+    # Dynamic Client Registration).
+    mcpAuthentication:
+      mode: strict
+      issuer: ${authentik_url}/application/o/${mcp_client_id}/
+      audiences: [${mcp_client_id}]
+      provider:
+        authentik: {}
+      clientId: ${mcp_client_id}
+      resourceMetadata:
+        resource: https://${mcp_host}/mcp
+        scopesSupported: [openid, profile, email, groups, offline_access]
+        bearerMethodsSupported: [header]
+    # Rules are OR-ed; a tool no rule allows is hidden from tools/list and
+    # refused on tools/call.
+    mcpAuthorization:
+      rules:
+      - allow: 'has(jwt.groups) && "${admin_group}" in jwt.groups'
+%{ for rule in mcp_rules ~}
+      - allow: '${rule}'
+%{ endfor ~}
+  # Must exist even when empty: in hybrid mode the UI can only add servers to
+  # a section the file already has.
+%{ if length(mcp_targets) > 0 ~}
+  targets:
+%{ for t in mcp_targets ~}
+  - name: ${t.name}
+    mcp:
+      host: ${t.url}
+%{ endfor ~}
+%{ else ~}
+  targets: []
+%{ endif ~}
+
+# Local models for Coder workspaces, at https://${mcp_host}/llm/v1/...
+# (OpenAI chat completions and embeddings, Anthropic messages). The caller's key is its
+# workspace's Coder agent token; coder-authz (files/mcpgw/coder_authz.py, next to
+# this container) asks Coder whether it belongs to a live workspace, and
+# agentgateway fails closed when it can't tell. Only the models listed here
+# are served. The upstreams are on the ollama VM, whose Proxmox firewall only
+# lets mcpgw in (tofu/pets/ollama_firewall.tf).
+llm:
+  gateways: [mcp]
+  pathPrefix: /llm
+  policies:
+    extAuthz:
+      host: coder-authz:8080
+      includeRequestHeaders: [authorization, x-api-key]
+      protocol:
+        http:
+          path: '"/check"'
+          metadata:
+            agent: 'response.headers["x-coder-agent"]'
+      failureMode:
+        denyWithStatus: 503
+  models:
+%{ for m in llm_models ~}
+  - name: ${m.name}
+%{ if m.upstream == "polystrata" ~}
+    provider: openAI
+    params:
+      model: ${m.model}
+      baseUrl: ${polystrata_url}
+      apiKey: $${POLYSTRATA_API_KEY}
+%{ else ~}
+    provider: ollama
+    params:
+      model: ${m.model}
+      baseUrl: ${ollama_url}
+%{ endif ~}
+%{ if try(m.defaults, null) != null ~}
+    defaults: ${jsonencode(m.defaults)}
+%{ endif ~}
+%{ if try(m.overrides, null) != null ~}
+    overrides: ${jsonencode(m.overrides)}
+%{ endif ~}
+    # The workspace's token stops here.
+    requestHeaders:
+      remove: [x-api-key${m.upstream != "polystrata" ? ", authorization" : ""}]
+%{ endfor ~}

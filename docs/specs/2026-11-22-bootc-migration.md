@@ -610,6 +610,16 @@ created after the first push).
         restarting nginx; a reload can't read files the push just wrote (the `:Z` label comes
         with the restart), so the push failed while the old nginx kept serving. The push now
         writes the list with `--no-reload` and the restart loads it.
+  - blade02 can run the IaC (2026-11-30): `roles/iac_tools` (just, OpenTofu, Ansible, the
+    Bitwarden CLI on Node; arm64, checksummed) and its address in the VM firewalls' SSH
+    allowlists. Its pushes into AgentSvc (egress01) still need a UniFi allow (step 3).
+  - Step 2 (2026-11-30), **mcpgw**: in place. A 5G SSD data disk was added to the Debian VM
+    first and agentgateway's SQLite copied onto it (WAL checkpointed, table counts and
+    integrity identical, the 1 UI-added config resource kept), then the OS swap and import.
+    agentgateway + coder-authz as Quadlets, config rendered by Tofu (same as the Ansible one but
+    for JSON spacing); new UI cookie key (Bitwarden `agentgateway_app/oidc_cookie_secret`, UI
+    sessions logged out once). MCP outage 01:56–02:01Z. The ollama VM's Proxmox firewall now
+    names `.119` (`mcpgw.<lab zone>`); `.164`'s reservation is off.
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.

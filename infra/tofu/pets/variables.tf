@@ -73,7 +73,7 @@ variable "zone" {
 }
 
 variable "agentgateway_ui_client_secret" {
-  description = "OIDC client secret for agentgateway's UI (Authentik app agentgateway-ui). Must match the vaulted agentgateway_ui_client_secret in ansible/inventory/group_vars/agentgateway_app.yml. Set in terraform.tfvars."
+  description = "OIDC client secret for agentgateway's UI (Authentik app agentgateway-ui). The mcpgw VM reads the same Bitwarden value (agentgateway_app/agentgateway_ui_client_secret, tofu/lab/mcpgw.tf)."
   type        = string
   sensitive   = true
 }

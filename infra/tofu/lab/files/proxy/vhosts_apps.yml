@@ -225,7 +225,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "mcpgw.{{ homelab_domain }}:3000"
+      - "mcpgw.{{ lab_dns_zone }}:3000"
     access_deny: []   # Coder workspaces' agents are the main MCP clients
     # Streamable HTTP answers with server-sent events: buffering would hold
     # them back, and the default 60s read timeout would cut long tool calls.
@@ -248,6 +248,6 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "mcpgw.{{ homelab_domain }}:4001"
+      - "mcpgw.{{ lab_dns_zone }}:4001"
     # Logged-out visitors get a redirect or 404 off /ui; only 5xx/no answer is down.
     probe_module: http_reachable
