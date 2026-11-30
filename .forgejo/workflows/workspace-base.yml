@@ -1,0 +1,68 @@
+# Build, boot-test and publish the Coder workspace base disk (images/workspace-base): the
+# pinned Debian cloud image plus the guest agent and the template's tools, built with
+# virt-customize. tofu/pets/coder_proxmox.tf makes template VM 903 from a pinned version
+# of the generic package `workspace-base-disk`.
+#
+# Every branch publishes (version <sha12> on RELEASE_BRANCH, branch-<sha12> elsewhere),
+# but only a disk that passed boot-test.py: a broken one never reaches the package.
+# The build runs in a sibling container (the pinned Debian image, /dev/kvm) on runner01's
+# container API, sharing files through a named volume as bootc-base.yml does.
+#
+# Auth: secrets.PACKAGE_TOKEN (see bootc-base.yml).
+name: workspace-base
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - images/workspace-base/**
+      - .forgejo/workflows/workspace-base.yml
+  workflow_dispatch:
+
+jobs:
+  disk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RELEASE_BRANCH: worktree-bootc-migration-spec
+      BUILDER: docker.io/library/debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Names
+        id: n
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          short="${GITHUB_SHA::12}"
+          if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; else tag="branch-$short"; fi
+          {
+            echo "owner=$owner"; echo "tag=$tag"
+            echo "pkg=$GITHUB_SERVER_URL/api/packages/$owner/generic/workspace-base-disk"
+            echo "vol=wsbase-${GITHUB_RUN_ID}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and boot-test
+        run: |
+          set -euo pipefail
+          v="${{ steps.n.outputs.vol }}"
+          docker volume create "$v" >/dev/null
+          c=$(docker create -v "$v:/work" "$BUILDER" true)
+          docker cp images/workspace-base/. "$c:/work/src"
+          docker rm "$c" >/dev/null
+          docker run --rm --device /dev/kvm -v "$v:/work" "$BUILDER" bash /work/src/build.sh /work/out
+
+      - name: Publish the disk image
+        run: |
+          set -euo pipefail
+          c=$(docker create -v "${{ steps.n.outputs.vol }}:/work" "$BUILDER" true)
+          docker cp "$c:/work/out/workspace-base.qcow2" ./workspace-base.qcow2
+          docker rm "$c" >/dev/null
+          curl -fsS --user "${{ steps.n.outputs.owner }}:${{ secrets.PACKAGE_TOKEN }}" \
+            --upload-file ./workspace-base.qcow2 \
+            "${{ steps.n.outputs.pkg }}/${{ steps.n.outputs.tag }}/workspace-base.qcow2"
+          rm -f ./workspace-base.qcow2
+          echo "published workspace-base-disk ${{ steps.n.outputs.tag }}"
+
+      - name: Clean up
+        if: always()
+        run: docker volume rm -f "${{ steps.n.outputs.vol }}" >/dev/null 2>&1 || true
