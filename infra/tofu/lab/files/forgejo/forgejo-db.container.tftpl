@@ -1,0 +1,30 @@
+# Quadlet: Forgejo's own PostgreSQL (the official alpine image, uid 70), data on the HDD data
+# disk as before (${data_dir}/postgres, initialised with POSTGRES_USER=forgejo, so `forgejo` is
+# the superuser). Only on the private network.
+[Unit]
+Description=PostgreSQL for Forgejo
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=forgejo-db
+Image=${image}
+Network=forgejo.network
+Volume=${data_dir}/postgres:/var/lib/postgresql/data
+Environment=POSTGRES_USER=forgejo
+Environment=POSTGRES_DB=forgejo
+Environment=POSTGRES_PASSWORD_FILE=/run/secrets/forgejo-db-pass
+Secret=forgejo-db-pass,type=mount,target=/run/secrets/forgejo-db-pass
+HealthCmd=pg_isready -d forgejo -U forgejo
+HealthInterval=30s
+HealthStartPeriod=20s
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

@@ -11,7 +11,7 @@ _nginx_vhosts_apps:
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "forgejo.{{ homelab_domain }}:3000"
+      - "forgejo.{{ lab_dns_zone }}:3000"
     access_deny: []   # Coder workspaces clone and push here
     # Container registry pushes (image layers) and large git pushes. nginx's
     # 1m default answers a layer upload with 413; streaming instead of

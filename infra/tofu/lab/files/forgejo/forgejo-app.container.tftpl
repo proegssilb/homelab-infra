@@ -1,0 +1,55 @@
+# Quadlet: Forgejo (code.<domain> through proxy01: web on 3000, git over SSH on 2222 by
+# proxy01's stream). Its data (repos, LFS, packages and the registry, SSH host keys, app.ini)
+# is on the HDD data disk as before (${data_dir}/data, owned by the git user, 1000). The image
+# writes app.ini from the FORGEJO__* settings below on every start, the secrets from mounted
+# Podman secrets (the __FILE variants); anything else in app.ini (set in the UI or by hand)
+# stays as it is.
+[Unit]
+Description=Forgejo
+Wants=network-online.target forgejo-db.service
+After=network-online.target forgejo-db.service
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=forgejo-app
+Image=${image}
+Network=forgejo.network
+PublishPort=3000:3000
+PublishPort=2222:22
+Volume=${data_dir}/data:/data
+Environment=USER_UID=1000
+Environment=USER_GID=1000
+Environment=FORGEJO__database__DB_TYPE=postgres
+Environment=FORGEJO__database__HOST=forgejo-db:5432
+Environment=FORGEJO__database__NAME=forgejo
+Environment=FORGEJO__database__USER=forgejo
+Environment=FORGEJO__database__PASSWD__FILE=/run/secrets/forgejo-db-pass
+Environment=FORGEJO__security__SECRET_KEY__FILE=/run/secrets/forgejo-secret-key
+Environment=FORGEJO__security__INTERNAL_TOKEN__FILE=/run/secrets/forgejo-internal-token
+Environment=FORGEJO__security__LFS_JWT_SECRET__FILE=/run/secrets/forgejo-lfs-jwt-secret
+Environment=FORGEJO__server__DOMAIN=${domain}
+Environment=FORGEJO__server__ROOT_URL=https://${domain}/
+Environment=FORGEJO__server__HTTP_PORT=3000
+Environment=FORGEJO__server__SSH_DOMAIN=${domain}
+Environment=FORGEJO__server__SSH_PORT=2222
+Environment=FORGEJO__server__SSH_LISTEN_PORT=22
+# Accounts come from Authentik only (auto-registered on first login), no sign-up form.
+Environment=FORGEJO__service__DISABLE_REGISTRATION=false
+Environment=FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION=true
+Environment=FORGEJO__service__SHOW_REGISTRATION_BUTTON=false
+Environment=FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION=true
+Environment=FORGEJO__oauth2_client__ACCOUNT_LINKING=auto
+Environment="FORGEJO__oauth2_client__OPENID_CONNECT_SCOPES=profile email"
+Secret=forgejo-db-pass,type=mount,target=/run/secrets/forgejo-db-pass
+Secret=forgejo-secret-key,type=mount,target=/run/secrets/forgejo-secret-key
+Secret=forgejo-internal-token,type=mount,target=/run/secrets/forgejo-internal-token
+Secret=forgejo-lfs-jwt-secret,type=mount,target=/run/secrets/forgejo-lfs-jwt-secret
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

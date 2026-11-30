@@ -92,6 +92,7 @@ resource "dns_a_record_set" "bootc" {
     coder         = module.coder.ip
     mcpgw         = module.mcpgw.ip
     egress01      = module.egress01.ip
+    forgejo       = module.forgejo.ip
   }, { for k, m in module.runner : k => m.ip })
 
   zone      = "${local.zone}."

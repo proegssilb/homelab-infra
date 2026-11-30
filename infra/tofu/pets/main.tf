@@ -21,8 +21,7 @@ locals {
     #   backup     — assign to the ha-prod/la-prod pool for backups (default false); pool picked by the "ha" key
 
 
-    # Git forge — Forgejo (mirrors to Codeberg; backed up via Proxmox VM snapshots)
-    forgejo = { vmid = 106, cores = 4, memory = 8192, disk_size = 50, node = "pxmx04", tags = ["observe", "pets", "forgejo_app"], data_disks = [{ size = 100, datastore = "ceph-hdd-pool" }], ha = true, backup = true }
+    # forgejo (106) moved to tofu/lab as a bootc VM (Phase 5, the last pet VM).
 
     # actual (107) moved to tofu/lab as a bootc VM (Phase 4).
 

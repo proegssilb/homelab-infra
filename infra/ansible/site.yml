@@ -92,13 +92,6 @@
   roles:
     - nextcloud
 
-- name: Forgejo — git forge
-  hosts: forgejo_app
-  become: true
-  gather_facts: true
-  roles:
-    - forgejo
-
 - name: Actual Budget — personal finance
   hosts: budget_app
   become: true

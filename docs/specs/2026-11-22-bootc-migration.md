@@ -648,6 +648,16 @@ created after the first push).
         look at Zot (aptcache01) separately.
     The runner config is assembled on the VM from the shared secret (the UUID is its first 16
     characters). `.163`'s reservation is off.
+  - Step 5 (2026-11-30), **forgejo**: in place, same images (Forgejo 15.0.11, Postgres 16.16
+    alpine, pinned by digest) and the same data disk, now at `/var/lib/forgejo`: no conversion.
+    Rollback copies first (vzdump, a `pg_dump -Fc`); blade02's DR mirror had lab's install disk.
+    Git/registry/CI outage 03:49–03:55Z. After: all 38 repos' refs identical (digest of every
+    ref), row counts identical but for Forgejo's own startup cleanup (6 internal `_upload`
+    placeholder versions of container uploads, 2 already-deleted branch records); web, Authentik
+    login, git over SSH and HTTPS, the registry (`bootc-base:canary`) and the install disk
+    download all answer; runner01 reconnected by itself; nightly `pg_dumps` added. `.151`'s
+    reservation is off. **Phase 5 complete**: tofu/pets holds no VMs, Ansible only blade02 and
+    the hypervisors.
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.

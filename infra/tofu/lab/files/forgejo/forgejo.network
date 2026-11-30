@@ -1,0 +1,3 @@
+# Quadlet: the private network Forgejo reaches its Postgres on (by container name).
+[Network]
+NetworkName=forgejo

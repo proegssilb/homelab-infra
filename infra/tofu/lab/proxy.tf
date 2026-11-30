@@ -55,7 +55,7 @@ locals {
 
   proxy_cert_dir = "/etc/letsencrypt/live/${var.domain}"
   proxy_stream_proxies = [
-    { name = "forgejo_ssh", listen_port = 2222, upstream = "forgejo.${var.domain}:2222" },
+    { name = "forgejo_ssh", listen_port = 2222, upstream = "forgejo.${var.zone}:2222" },
     # Graphite plaintext for senders like TrueNAS (graphite.<domain> instead of obs01's address).
     { name = "graphite", listen_port = 2003, upstream = "obs01.${local.zone}:2003" },
   ]
@@ -138,7 +138,7 @@ module "proxy" {
           server_name = "code.${var.domain}"
           ssl_cert    = "${local.proxy_cert_dir}/fullchain.pem"
           ssl_key     = "${local.proxy_cert_dir}/privkey.pem"
-          upstream    = "forgejo.${var.domain}:3000"
+          upstream    = "forgejo.${var.zone}:3000"
         })
       },
       { path = "/etc/homelab/proxy/token-include.py", source = "${local.proxy_files}/token-include.py", mode = "0755" },
