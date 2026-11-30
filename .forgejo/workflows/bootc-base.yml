@@ -1,8 +1,9 @@
 # Build, test and publish the bootc template image (docs/specs/2026-11-22-bootc-migration.md).
 #
-# On runner01: jobs get the host's Docker socket, so the privileged pieces
-# (bootc-image-builder, the KVM boot test) run as sibling containers and share
-# data through named Docker volumes, never host paths.
+# On runner01: jobs get the host's container API socket (podman's Docker-compatible
+# API since Phase 5), so the privileged pieces (bootc-image-builder, the KVM boot
+# test) run as sibling containers and share data through named volumes, never host
+# paths.
 #
 # release branch (RELEASE_BRANCH below) ->
 #          first promotes a soaked :canary to :stable (.forgejo/scripts/bootc_promote.py);
