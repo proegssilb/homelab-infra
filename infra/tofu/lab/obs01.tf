@@ -17,17 +17,14 @@ locals {
     unpoller     = "ghcr.io/unpoller/unpoller:v2.39.0"
   }
 
-  # Scrape inputs the Ansible role took from the inventory: hosts.yml is plain YAML; the
-  # vhosts are proxy.tf's (local.proxy_vhosts, placeholders filled in).
-  ansible_inventory = "${path.module}/../../ansible/inventory"
-  static_inventory  = yamldecode(file("${local.ansible_inventory}/hosts.yml")).all.children
+  # Scrape inputs: the vhosts are proxy.tf's (local.proxy_vhosts, placeholders filled in);
+  # hypervisors and Ceph mgrs come from the Proxmox API at runtime (proxmox-sd.py). The
+  # bootstrap node isn't a Proxmox guest, so it's named here.
   prometheus_config = templatefile("${local.prom_files}/prometheus.yml.tftpl", {
-    domain         = var.domain
-    hypervisors    = sort(keys(local.static_inventory.hypervisors.hosts))
-    bootstrap      = sort(keys(local.static_inventory.bootstrap.hosts))
-    ceph_mgr_hosts = ["pxmx01", "pxmx03"] # nodes running a Ceph mgr (Prometheus module on 9283)
-    coder_target   = "coder.${var.zone}:2112"
-    nut_targets    = [{ name = "ups-pxmx01", address = "upsmon01.${local.zone}:9199", ups = "ups" }]
+    domain       = var.domain
+    bootstrap    = ["blade02"]
+    coder_target = "coder.${var.zone}:2112"
+    nut_targets  = [{ name = "ups-pxmx01", address = "upsmon01.${local.zone}:9199", ups = "ups" }]
     vhosts = [for v in local.proxy_vhosts : {
       name        = v.name
       server_name = v.server_name

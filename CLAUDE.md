@@ -68,8 +68,8 @@ Forgejo (`minifig/homelab-infra` on `code.<domain>`) is the primary remote and t
 push. GitHub is a publish-only push mirror (Forgejo pushes to it over SSH with a deploy key, on every
 commit). Never push to GitHub directly and never pull the repo from GitHub as a workaround: a Forgejo
 outage is an incident to fix, not to route around. CI runs on Forgejo Actions (runner01, podman's Docker API) from
-`.forgejo/workflows/`; once that directory exists Forgejo ignores `.github/workflows/`, which keeps
-running on GitHub off the mirror.
+`.forgejo/workflows/`. There are no GitHub workflows (Forgejo would run `.github/workflows/` when
+`.forgejo/workflows/` is missing).
 
 ## Architecture
 
@@ -302,7 +302,8 @@ belongs in the image, not in cloud-init.
 
 ### bootc VMs (`tofu/lab`, `modules/bootc_vm`)
 
-- Installed from the `bootc-base-disk` package (version pinned in `tofu/lab/main.tf`), static address
+- Installed from the `bootc-base-disk` package (version pinned in `tofu/lab/main.tf`: keep it at the
+  version `:stable` points at, never newer, or new VMs update backwards), static address
   = VMID as last octet (the module refuses one inside the DHCP pool), names in the Tofu-managed zone
   `var.zone` on dns01 (PowerDNS; UniFi forwards that zone to it; `lab_dns_zone` for Ansible).
 - Proxmox cloud-init sets only the `admin` user + key, hostname and network, with `upgrade = false`
@@ -335,8 +336,10 @@ belongs in the image, not in cloud-init.
   `network-online.target`); Quadlets use `RestartSec=10s` + `StartLimitIntervalSec=0`, and pushed
   greenboot checks wait up to 10 min and stay self-contained (no helper an older deployment lacks).
   The channel switch retries in `homelab-track-channel.service`, so pushes don't need Forgejo up.
-- DR: blade02 mirrors the newest release install disks (`roles/bootc_disk_mirror`, Garage web on
-  :3902); set `install_disk_url` in `tofu/lab` to it when Forgejo isn't up yet.
+- DR: blade02 mirrors the newest release disks of `bootc-base-disk` and `workspace-base-disk`, plus
+  the versions Tofu pins (`roles/bootc_disk_mirror` reads the pins from the checkout: re-run `just
+  garage` after bumping one), on Garage web :3902. In a rebuild from scratch (Forgejo missing or
+  empty) set `install_disk_url` in `tofu/lab` and `workspace_disk_url` in `tofu/pets` to it.
 - Day-2 procedures (data disks, fresh OS, re-addressing, retiring data): `docs/bootc-vm-operations.md`.
   Why it's built this way, rejected alternatives and lessons: `docs/bootc-lab-design.md`. Lab DHCP is `.20–.99`.
 - Never run `pdnsutil tsigkey list` (it prints the secret). Rotate with

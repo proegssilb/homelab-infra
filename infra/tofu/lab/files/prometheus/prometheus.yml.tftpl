@@ -1,6 +1,6 @@
-# Prometheus on obs01. Written by Tofu (tofu/lab/obs01.tf), from the same inputs the Ansible role
-# used: hosts.yml (hypervisors, bootstrap), proxy01's vhost list (blackbox probes), the UPS and Ceph
-# lists. Paths are the container's.
+# Prometheus on obs01. Written by Tofu (tofu/lab/obs01.tf): proxy01's vhost list (blackbox probes),
+# the UPS list and the bootstrap node; guests, hypervisors and Ceph mgrs come from the Proxmox API
+# (proxmox-sd.py, file_sd). Paths are the container's.
 global:
   scrape_interval: 60s
   evaluation_interval: 60s
@@ -45,11 +45,10 @@ scrape_configs:
   # Proxmox nodes: Debian's node_exporter (hypervisors.yml). Full names: not every
   # node's short name resolves. The instance label keeps the short name.
   - job_name: hypervisors
-    static_configs:
-      - targets:
-%{ for h in hypervisors ~}
-          - '${h}.${domain}:9100'
-%{ endfor ~}
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/hypervisors.json
+        refresh_interval: 5m
     relabel_configs:
       - source_labels: [__address__]
         regex: '([^.:]+)[.:].*'
@@ -61,11 +60,10 @@ scrape_configs:
   # duplicated. honor_labels: Ceph sets its own labels.
   - job_name: ceph
     honor_labels: true
-    static_configs:
-      - targets:
-%{ for h in ceph_mgr_hosts ~}
-          - '${h}.${domain}:9283'
-%{ endfor ~}
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/ceph.json
+        refresh_interval: 5m
 
   # Coder's own metrics (workspace builds, agents, API). Port opened to obs01
   # in tofu/pets/coder_firewall.tf.

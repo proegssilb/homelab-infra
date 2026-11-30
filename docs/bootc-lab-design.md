@@ -96,7 +96,8 @@ pools, firewalls, users/tokens, HA rules, image downloads). Ansible only tunes t
 
 `just bootstrap` runs from the workstation or from blade02 (which has the pinned tools,
 `roles/iac_tools`). blade02 holds Garage (with a nightly copy of the state bucket to the backup
-NAS) and a mirror of the install disk, so a rebuild doesn't need Forgejo first. No secrets at rest
+NAS) and a mirror of the install and workspace disks (the newest ones plus the pinned ones), so a
+rebuild doesn't need Forgejo first. No secrets at rest
 there: the operator brings them through Bitwarden.
 
 ## Considered and rejected
@@ -124,6 +125,12 @@ there: the operator brings them through Bitwarden.
   VM others depend on, targeted-apply its record first.
 - **A data path named by the image's tmpfiles gets re-owned at boot**: obs01's TSDB went down on
   its first update reboot. Test a reboot, not just a push (`docs/bootc-vm-operations.md`).
+- **The install disk must not be newer than `:stable`**: a VM switches to its channel on first
+  push and then "updates" backwards; obs02, installed from a newer disk, failed its health checks
+  on the older `:stable` and kept rolling back (`BootcUpdateStuck`). Pin the install disk to the
+  version `:stable` points at. And the DR mirror must keep the pinned versions, not only the newest.
+- **Frequent image commits starve promotion**: each release-branch build retags `:canary`, so it
+  never soaks 24 h and `:stable` doesn't move (5 days during the migration's last week).
 - **Mounts mustn't depend on the channel's image**: garage-apps booted a `:stable` older than the
   disk-prep unit and lost its data mount (greenboot rebooted as designed). The disk-prep script is
   pushed, never baked in.

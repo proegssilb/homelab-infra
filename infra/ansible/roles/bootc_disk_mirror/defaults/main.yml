@@ -1,20 +1,35 @@
 ---
-# DR copy of the bootc install disk (docs/bootc-lab-design.md, "Disaster recovery"): a
-# rebuild from scratch creates the platform VMs before Forgejo (which hosts the disk)
-# exists, so blade02 keeps the newest release disks in its Garage and serves them
-# anonymously over Garage's web endpoint. tofu/lab's install_disk_url points there in DR.
+# DR copy of the disks VMs are made from (docs/bootc-lab-design.md, "Disaster recovery"): a
+# rebuild from scratch creates the VMs before Forgejo (which hosts the disks) exists, or
+# with an empty Forgejo, so blade02 keeps the newest release disks in its Garage and serves
+# them anonymously over Garage's web endpoint. In DR, tofu/lab's install_disk_url and
+# tofu/pets' workspace_disk_url point there.
 bootc_disk_mirror_enabled: true
 
-# Forgejo generic package with the disks (published by .forgejo/workflows/bootc-base.yml).
+# Forgejo generic packages with the disks: package -> file in each version. bootc-base-disk
+# is the bootc VMs' install disk (bootc-base.yml), workspace-base-disk the Coder workspace
+# template's (workspace-base.yml). Mirrored as <file stem>-<version>.qcow2.
 bootc_disk_mirror_forgejo: "https://code.{{ homelab_domain }}"
 bootc_disk_mirror_owner: minifig
-bootc_disk_mirror_package: bootc-base-disk
-# Release disks to keep (branch-* builds are skipped). tofu/lab pins one of the
-# recent ones, so a handful covers it.
+bootc_disk_mirror_packages:
+  bootc-base-disk: bootc-base.qcow2
+  workspace-base-disk: workspace-base.qcow2
+# Release disks to keep per package (branch-* builds are skipped), plus the version Tofu
+# pins, which may be older: read from the checkout this runs from, so re-run `just garage`
+# after bumping a pin (the script fails, and BootcDiskMirrorStale fires, if a pin isn't on
+# Forgejo).
 bootc_disk_mirror_keep: 3
+bootc_disk_mirror_tofu_dir: "{{ playbook_dir }}/../tofu"
+bootc_disk_mirror_pinned:
+  bootc-base-disk: >-
+    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/lab/main.tf')
+       | regex_search('install_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
+  workspace-base-disk: >-
+    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/pets/coder_proxmox.tf')
+       | regex_search('workspace_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
 
 # Garage web serves a bucket by the request's Host header, so the bucket's global
-# alias is the name clients use: http://<this>:3902/bootc-base-<version>.qcow2
+# alias is the name clients use: http://<this>:3902/<file stem>-<version>.qcow2
 bootc_disk_mirror_host: "blade02.{{ homelab_domain }}"
 bootc_disk_mirror_bucket: bootc-disks
 bootc_disk_mirror_key_name: bootc-disk-mirror

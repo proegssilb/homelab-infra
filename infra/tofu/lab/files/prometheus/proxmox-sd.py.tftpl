@@ -1,15 +1,20 @@
 #!/usr/bin/python3
-"""Query the Proxmox API and write a Prometheus file_sd targets file (obs01; tofu/lab/obs01.tf).
+"""Query the Proxmox API and write Prometheus file_sd targets files (obs01; tofu/lab/obs01.tf).
 
-Every running guest tagged `observe` is scraped on :9100. The API token's secret comes
-from Bitwarden into TOKEN_FILE (the push), never into this script.
+- proxmox.json: every running guest tagged `observe`, scraped on :9100.
+- hypervisors.json: every cluster node (Debian's node_exporter, hypervisors.yml), :9100.
+- ceph.json: the nodes running a Ceph mgr (its Prometheus module, :9283).
+From the cluster itself, so a new node or a moved mgr is picked up without an apply. A file is
+only replaced after its query succeeded: a failed query keeps the last good targets.
+The API token's secret comes from Bitwarden into TOKEN_FILE (the push), never into this script.
 """
 import json, os, ssl, sys, urllib.request
 
 PROXMOX_URL   = "${proxmox_url}"
 TOKEN_ID      = "${token_id}"
 TOKEN_FILE    = "/etc/prometheus-sd/proxmox-token"
-OUTPUT_FILE   = "/var/lib/prometheus-targets/proxmox.json"
+TARGET_DIR    = "/var/lib/prometheus-targets"
+OUTPUT_FILE   = TARGET_DIR + "/proxmox.json"
 EXPORTER_PORT = 9100
 DOMAIN        = "${domain}"
 # Zone of bootc VMs' names (dns01, tofu/lab var.zone).
@@ -32,8 +37,9 @@ def api_get(path):
         return json.loads(r.read())["data"]
 
 
+nodes = api_get("/nodes")
 targets = []
-for node in api_get("/nodes"):
+for node in nodes:
     node_name = node["node"]
     for vm_type in ("qemu", "lxc"):
         try:
@@ -57,9 +63,28 @@ for node in api_get("/nodes"):
                 "labels": {"instance": name, "proxmox_node": node_name},
             })
 
-tmp = OUTPUT_FILE + ".tmp"
-with open(tmp, "w") as f:
-    json.dump(targets, f, indent=2)
-os.chmod(tmp, 0o644)
-os.replace(tmp, OUTPUT_FILE)
-print(f"wrote {len(targets)} targets to {OUTPUT_FILE}")
+
+
+def write(path, groups):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(groups, f, indent=2)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    print(f"wrote {sum(len(g['targets']) for g in groups)} targets to {path}")
+
+
+write(OUTPUT_FILE, targets)
+
+# Full names: not every node's short name resolves. The hypervisors job's relabeling keeps
+# the short name as the instance label.
+write(TARGET_DIR + "/hypervisors.json",
+      [{"targets": [f"{n['node']}.{DOMAIN}:{EXPORTER_PORT}" for n in sorted(nodes, key=lambda n: n["node"])]}])
+
+try:
+    mgrs = sorted({m["hostname"] for m in api_get("/cluster/ceph/metadata").get("mgr", {}).values()})
+except Exception as e:
+    print(f"warning: Ceph mgr list: {e}; keeping the last ceph.json", file=sys.stderr)
+else:
+    if mgrs:
+        write(TARGET_DIR + "/ceph.json", [{"targets": [f"{h}.{DOMAIN}:9283" for h in mgrs]}])

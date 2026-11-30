@@ -32,6 +32,10 @@ module "authentik" {
     { size = 20, datastore = "ceph-ssd-pool", mount = local.authentik_data_dir },
   ]
 
+  # Nightly logical dumps beside the database; the VM is in a backup pool, so vzdump carries
+  # them off-host (coderdb's pattern). The image's superuser is the app user.
+  pg_dumps = [{ container = "authentik-postgres", dest = "${local.authentik_data_dir}/pg_dumps", user = "authentik" }]
+
   node_name       = local.common.node_name
   datastore       = local.common.datastore
   install_disk_id = local.common.install_disk_id

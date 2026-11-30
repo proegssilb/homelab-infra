@@ -2,8 +2,10 @@
 # lands in this state; platform/ and pets/ empty out over the migration.
 
 locals {
-  # The disk new VMs are installed from. Bumped deliberately: after install a VM
-  # updates itself from its channel, so an older install disk costs one update.
+  # The disk new VMs are installed from. Bumped deliberately, to the version :stable points at
+  # (after each promotion): a VM switches to its channel on first push, so a disk *newer* than
+  # :stable gets "updated" backwards in the VM's first window, and can fail its health checks
+  # on the older image (obs02, 2026-11-30); an older disk costs one update.
   install_disk_version = "810f85717a51"
 
   registry = "code.${var.domain}"

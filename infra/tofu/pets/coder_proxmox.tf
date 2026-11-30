@@ -34,8 +34,14 @@ resource "proxmox_download_file" "workspace_base" {
   content_type = "import"
   datastore_id = "cephfs"
   node_name    = local.coder_template_node
-  url          = "https://code.${var.domain}/api/packages/minifig/generic/workspace-base-disk/${local.workspace_disk_version}/workspace-base.qcow2"
+  url          = coalesce(var.workspace_disk_url, "https://code.${var.domain}/api/packages/minifig/generic/workspace-base-disk/${local.workspace_disk_version}/workspace-base.qcow2")
   file_name    = "workspace-base-${local.workspace_disk_version}.qcow2"
+
+  lifecycle {
+    # Where the file came from doesn't matter once it's on cephfs; switching to the DR
+    # URL (or back) mustn't re-download it.
+    ignore_changes = [url]
+  }
 }
 
 resource "proxmox_virtual_environment_vm" "coder_template" {

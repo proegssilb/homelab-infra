@@ -45,3 +45,9 @@ variable "agentgateway_ui_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "workspace_disk_url" {
+  description = "Override for the Coder workspace base disk's download URL (coder_proxmox.tf). Null = Forgejo's package. In a rebuild from scratch (Forgejo empty), blade02's DR copy: http://<blade02>:3902/workspace-base-<workspace_disk_version>.qcow2 (roles/bootc_disk_mirror)."
+  type        = string
+  default     = null
+}
