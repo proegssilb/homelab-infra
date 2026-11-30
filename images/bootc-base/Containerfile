@@ -1,4 +1,4 @@
-# Template image for every bootc VM in the lab (docs/specs/2026-11-22-bootc-migration.md).
+# Template image for every bootc VM in the lab (docs/bootc-lab-design.md).
 #
 # Only what every VM shares lives here. Nothing site-specific: hostname, network,
 # SSH keys, the domain and the log endpoints all arrive per VM through cloud-init.

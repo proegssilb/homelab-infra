@@ -52,7 +52,7 @@ variable "data_disks" {
                        filesystems mounted below it. Needs mount.
     A blank disk gets ext4 on first mount (homelab-prepare-disk refuses anything not blank).
     Removing or shrinking a disk is refused (protection; Proxmox never shrinks): retiring data is
-    deliberate (docs/migrating-a-vm-to-bootc.md).
+    deliberate (docs/bootc-vm-operations.md).
   EOT
   type = list(object({
     size      = number

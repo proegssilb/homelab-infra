@@ -165,7 +165,7 @@ groups:
           summary: "{{ $labels.instance }} battery low or under 10 minutes of runtime"
 
   # bootc VMs update themselves from canary/stable channels
-  # (docs/specs/2026-11-22-bootc-migration.md, .forgejo/scripts/bootc_promote.py).
+  # (docs/bootc-lab-design.md, .forgejo/scripts/bootc_promote.py).
   # Unit tests: tests/bootc.test.yml.
   - name: fire-bootc
     rules:

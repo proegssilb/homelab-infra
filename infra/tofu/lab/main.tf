@@ -1,4 +1,4 @@
-# bootc VMs (docs/specs/2026-11-22-bootc-migration.md). Every VM that moves to bootc
+# bootc VMs (docs/bootc-lab-design.md). Every VM that moves to bootc
 # lands in this state; platform/ and pets/ empty out over the migration.
 
 locals {

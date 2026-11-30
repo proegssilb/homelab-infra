@@ -1,0 +1,155 @@
+# The bootc lab: design record
+
+Why the lab is built the way it is: the decisions behind OpenTofu + Fedora bootc VMs, what was
+considered and rejected, and the lessons that cost an outage or a CI run. How to operate it is in
+CLAUDE.md and `docs/bootc-vm-operations.md`. The migration from Debian VMs + Ansible ran
+2026-11-22 to 2026-11-30; its step-by-step log is in git history (`docs/specs/` before the
+cleanup commit).
+
+## Goal
+
+A `just bootstrap` that rebuilds the whole lab from an empty Proxmox cluster with no hand-made
+state; OS updates that are tested and roll back on their own instead of package drift; no secrets
+in the repo, not even encrypted; apps packaged as containers, so they can later move to Kubernetes
+on the Raspberry Pi tier where that makes sense.
+
+## Decisions
+
+### Images
+
+- **One shared template image** (`images/bootc-base`, Fedora bootc) carries everything common:
+  Podman, node_exporter, Alloy, greenboot, the nightly DB dump unit, the image-version metric. A
+  VM-specific image is a last resort; per-VM config is pushed instead (below).
+- Built by CI on runner01 (Forgejo Actions), stored in Forgejo's registry and pulled anonymously
+  (nothing secret or site-specific in it). If Forgejo is down, VMs keep running and just can't
+  update; blade02 mirrors the newest install disk for DR.
+- New VMs are installed from a published disk image (`bootc-base-disk`), not cloned from a
+  hand-made template. Coder workspaces stay Debian (mutable dev boxes) but get the same treatment:
+  a CI-built, boot-tested disk (`images/workspace-base`).
+
+### Per-VM config: pushed over SSH, not cloud-init
+
+cloud-init only sets the admin user and key, hostname and network. Everything else (files,
+Quadlets, commands, secrets) is pushed by Tofu over SSH after boot (`scripts/push-vm.py`).
+Cloud-init snippets would need SSH into the hypervisors and would leave values on Proxmox storage.
+The push checks the VM's SSH host key through the Proxmox API (guest agent) instead of trusting
+on first use.
+
+### Updates: fully automatic, three gates
+
+1. **Tested before publishing.** CI boots the disk in QEMU (KVM on runner01, no Proxmox
+   credentials in CI), checks boot, cloud-init, SSH, containers, node_exporter, and an upgrade from
+   the current image to the candidate. Only then is the disk published and the image tagged
+   `canary`. A broken disk must never be published: it would become the next upgrade base.
+2. **Per-VM health checks with automatic rollback.** greenboot reboots a VM into its previous
+   deployment when a required check fails after an update. Verified on canary01: a failing check
+   fell back to the old image and `BootcUpdateStuck` went pending, no custom fallback needed.
+3. **Canary promotion.** A few low-stakes VMs follow `canary`; the rest follow `stable`, which
+   moves only when every canary VM has run the new image healthy for 24 h. Nightly windows are
+   staggered (HA pairs and the observability stack never reboot together).
+
+### Secrets
+
+- Bitwarden Password Manager on bitwarden.com (survives a lab outage), items named `<scope>/<var>`.
+  Names may be in the repo; values never.
+- `scripts/bw-run` unlocks per run; the session stays inside that process (kernel keyring, 15 min).
+  The unlock dialog names the calling process chain: a heads-up, not a security boundary.
+- Generated secrets go from a script straight into Bitwarden, never printed.
+- Delivery: pushed after boot (Podman secrets / files), never through cloud-init or Tofu state. A
+  rebuilt VM needs the operator to unlock and re-push.
+- The ansible-vault copy was retired in the cleanup: Ansible reads its one secret from the env map.
+
+### Networking and DNS
+
+- Static addresses, VMID = last octet, outside the DHCP pool (`.20–.99`); subnets in gitignored
+  tfvars (public repo). Same rule on the agentsvc VNet.
+- One PowerDNS authoritative VM (dns01, HA) serves the lab zone; records are written by Tofu next
+  to each VM (RFC 2136 + TSIG). No backup: every record comes from Tofu. UniFi stays the resolver
+  and forwards the zone to it.
+
+### Data
+
+- **Data disks are the VM's own disks and survive every rebuild**: the VM is never replaced
+  (`prevent_destroy`, Proxmox `protection`); a fresh OS swaps only the OS disk in place
+  (`scripts/reinstall-os.py`). Rejected: never-started "holder" VMs owning the disks. They worked,
+  but cluttered the Proxmox VM list (the user's call).
+- Backups: vzdump of the backup pools to the backup NAS, plus nightly `pg_dumps` per Postgres
+  container (onto a different disk than the database, or pg01's NFS share).
+- Postgres: Immich, Coder, Nextcloud, Forgejo and Authentik each have their own; mealie, freshrss,
+  anamnesis and Home Assistant share pg01 (per-app Postgres costs too much storage). pg01's HA is
+  Proxmox HA on Ceph; replicated Postgres (Patroni etc.) was rejected as not worth the complexity.
+
+### What stays outside bootc
+
+| Thing | Why |
+|---|---|
+| Hypervisors | Ansible `hypervisors.yml`, observability packages only |
+| blade02 | The bootstrap node: Garage (Tofu state) has to exist before any Tofu runs. Ansible |
+| Coder workspaces | Mutable Debian dev boxes, from `images/workspace-base` |
+| ollama VM (100) | Hand-managed (GPU-specific); only its Proxmox firewall is in Tofu |
+| The Pi tier | Out of scope; a future Kubernetes tier |
+
+**Rule for hypervisors**: anything Proxmox can *create* through its API goes in Tofu (SDN,
+pools, firewalls, users/tokens, HA rules, image downloads). Ansible only tunes the host OS.
+
+### Disaster recovery
+
+`just bootstrap` runs from the workstation or from blade02 (which has the pinned tools,
+`roles/iac_tools`). blade02 holds Garage (with a nightly copy of the state bucket to the backup
+NAS) and a mirror of the install disk, so a rebuild doesn't need Forgejo first. No secrets at rest
+there: the operator brings them through Bitwarden.
+
+## Considered and rejected
+
+- **A standby proxy pair** (dropped 2026-11-29). The single proxy01 costs ~46 s per update reboot,
+  at most a few hours a year; the user's earlier keepalived pair had split-brain/flapping trouble.
+  `proxy.tf` stays `for_each` in case it's reopened. An ARP takeover test found plain keepalived
+  VRRP viable: with gratuitous ARP the new holder answered in 0.10–0.13 s (routed and same subnet),
+  `use_vmac` was no better; with no announcement routed clients recovered after 11 s but a
+  same-subnet Linux client never did, so keep `garp_master_refresh`. UniFi raised no conflict
+  alarm. A pair would need a public keepalived image, anti-affinity, a certificate per proxy, a
+  service address outside the VMID range, and the five UniFi policies re-pointed. BGP anycast to
+  the gateway is on hold (UniFi doesn't document its BGP behaviour).
+- **Nextcloud alternatives**: OpenCloud (no database, but a small community and a lagging Android
+  app; "needs another year or 5 to mature") and OnlyOffice (connection limits and licence in the
+  free edition). Nextcloud + Collabora was chosen. Nextcloud is LAN-only by decision: federation
+  with a friend's instance may come someday as its own design, on an isolated, hardened VPS.
+- **runner01's container engine**: podman's Docker-compatible API was chosen over a
+  Docker-in-Docker container or a moby-based image.
+
+## Lessons (each cost an outage or a run)
+
+- **Create a DNS record before its clients switch to it.** A resolver that looks the name up first
+  caches NXDOMAIN for the zone's negative TTL (5 min): pg01's cutover lost 5 min that way. For a
+  VM others depend on, targeted-apply its record first.
+- **A data path named by the image's tmpfiles gets re-owned at boot**: obs01's TSDB went down on
+  its first update reboot. Test a reboot, not just a push (`docs/bootc-vm-operations.md`).
+- **Mounts mustn't depend on the channel's image**: garage-apps booted a `:stable` older than the
+  disk-prep unit and lost its data mount (greenboot rebooted as designed). The disk-prep script is
+  pushed, never baked in.
+- **Destroying bpg's `firewall_options` leaves a VM's firewall on** (DROP, no rules). Turn it off
+  through the API first.
+- **Proxmox deletes a VM's ACLs with the VM**: replacing the workspace template dropped coder@pve's
+  clone grant until the next apply. The grants are now replaced together with the template.
+- **HA VMs refuse stop-mode vzdump**: shut down, then back up in snapshot mode.
+- **Protection doesn't cover a delete through the storage API.** Detaching `scsi1` drops it from
+  the boot order (`reinstall-os.py` restores it).
+- **CPU type `host` breaks live migration** between dissimilar nodes; HA falls back to stop+start.
+- **`pg_restore --clean --if-exists` into an empty database fails**: use a plain restore.
+  `ALTER ROLE <app> NOLOGIN` freezes clients without locking out the superuser.
+- **Podman vs Docker**: no `HEALTHCHECK` (declare it in the unit), no `NET_RAW` by default (Home
+  Assistant's DHCP discovery needs `AddCapability=NET_RAW`), pods share ports (authentik's server and
+  worker can't be one pod), a bind mount nested in a read-only one needs its mountpoint to exist,
+  and no `/etc/localtime` on bootc (use `TZ=`).
+- **Registries**: a pull-through mirror's error isn't a reason for podman to fall back to the
+  upstream; Zot returned 503 for a large ghcr manifest
+  (`CONTAINERS_REGISTRIES_CONF=/dev/null` for that pull).
+- **CI**: the automatic Actions token can't push packages (owner `PACKAGE_TOKEN`); build and push
+  in one `buildx --push` (a separate push dies on proxy01's idle keep-alive); bootc-image-builder
+  needs `--cgroupns=host`; buildx's default driver needs Docker's daemon (a `docker-container`
+  builder works on podman); the runner hands jobs the socket by path, so `/run/docker.sock` must
+  exist.
+- **Proxmox tests a metric server's connection on update**, so the OTLP target can only move once
+  the new Prometheus answers.
+- **The install disk's kernel line has `console=ttyS0`**: without a serial port the getty respawned
+  every 10 s; the image skips it when there's no UART.

@@ -8,7 +8,7 @@
 Bootc VMs with data are never replaced by Tofu (modules/bootc_vm: prevent_destroy, Proxmox
 protection), so "rebuild" means this: replace only the OS disk, scsi1, with a fresh import of
 the install disk. Also how an old Debian VM becomes a bootc VM in place (same VMID, same data
-disk; docs/migrating-a-vm-to-bootc.md). Without --yes it only prints what it would do.
+disk; docs/bootc-vm-operations.md). Without --yes it only prints what it would do.
 
 Steps: clean shutdown -> [vzdump] -> lift protection -> detach scsi1 and delete
 exactly that volume -> import the install disk as scsi1 (same drive options) -> resize ->

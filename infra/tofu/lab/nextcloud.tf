@@ -1,7 +1,7 @@
 # nextcloud: Nextcloud files (nc.<domain>) with Collabora Online as its office editor
 # (office.<domain>), both through proxy01, LAN-only. Login through Authentik (user_oidc,
 # provider in tofu/pets/authentik_apps.tf); the local admin is the break-glass login at
-# /login?direct=1. Rebuilt fresh in Phase 4 (docs/specs/2026-11-29-nextcloud-bootc-design.md):
+# /login?direct=1. Rebuilt fresh in Phase 4 (alternatives and non-goals: docs/bootc-lab-design.md):
 # the old Debian VM held only Nextcloud's default files. Two data disks:
 #   scsi2, 20G SSD   /var/lib/nextcloud        /var/www/html (code, config, apps), Postgres;
 #   scsi3, 200G HDD  /var/lib/nextcloud_files  user files (datadirectory), nightly pg_dumps.

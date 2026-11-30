@@ -40,7 +40,7 @@ cluster-up cluster:
 
 # ── Day 2 ──────────────────────────────────────────────────────────────────────
 
-# A bootc VM's fresh OS keeps its data disks: scripts/reinstall-os.py VMID (docs/migrating-a-vm-to-bootc.md).
+# A bootc VM's fresh OS keeps its data disks: scripts/reinstall-os.py VMID (docs/bootc-vm-operations.md).
 
 # ── OS tuning ──────────────────────────────────────────────────────────────────
 

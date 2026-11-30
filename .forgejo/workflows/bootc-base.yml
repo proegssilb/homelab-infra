@@ -1,4 +1,4 @@
-# Build, test and publish the bootc template image (docs/specs/2026-11-22-bootc-migration.md).
+# Build, test and publish the bootc template image (docs/bootc-lab-design.md).
 #
 # On runner01: jobs get the host's container API socket (podman's Docker-compatible
 # API since Phase 5), so the privileged pieces (bootc-image-builder, the KVM boot

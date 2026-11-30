@@ -1,5 +1,5 @@
 ---
-# DR copy of the bootc install disk (docs/specs/2026-11-22-bootc-migration.md, D3): a
+# DR copy of the bootc install disk (docs/bootc-lab-design.md, "Disaster recovery"): a
 # rebuild from scratch creates the platform VMs before Forgejo (which hosts the disk)
 # exists, so blade02 keeps the newest release disks in its Garage and serves them
 # anonymously over Garage's web endpoint. tofu/lab's install_disk_url points there in DR.

@@ -1,4 +1,4 @@
-# A bootc VM (docs/specs/2026-11-22-bootc-migration.md).
+# A bootc VM (docs/bootc-lab-design.md).
 #
 # Proxmox's built-in cloud-init sets only identity and network: the `admin` user
 # and key, the hostname, a static address (VMID = last octet) and DNS. Everything
