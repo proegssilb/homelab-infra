@@ -33,7 +33,7 @@ INFRA = Path(__file__).resolve().parent.parent   # where secrets.env.map lives
 # Where .env and the tfvars live; --root overrides (e.g. the main checkout when
 # this runs from a git worktree, which has no gitignored files).
 FILES = INFRA
-STATES = ("platform", "pets", "bench")
+STATES = ("lab", "platform", "pets")
 LOOKS_SECRET = re.compile(r"pass|secret|token|private|api_?key|credential", re.I)
 
 
