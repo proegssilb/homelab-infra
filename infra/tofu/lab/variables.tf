@@ -93,7 +93,7 @@ variable "pg01_backup_nfs" {
 }
 
 variable "admin_sources" {
-  description = "Addresses allowed in on SSH through the VM firewalls (modules/vm_firewall): where Tofu pushes from. Same value as pets' agentsvc_admin_sources."
+  description = "Addresses allowed in on SSH through the VM firewalls (modules/vm_firewall): where Tofu pushes from."
   type        = list(string)
 }
 

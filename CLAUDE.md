@@ -7,26 +7,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 All `just` commands run from `infra/`. Environment variables must be loaded first (see below).
 
 ```bash
-# Plan a tofu state directory
-just plan <platform|pets>
+# Plan / apply a state directory (lab = every VM; platform and pets = cluster settings,
+# Authentik apps, Coder's Proxmox objects)
+just plan <lab|platform|pets>
+just cluster-up <lab|platform|pets>
 
-# Apply a tofu state directory (creates/updates VMs)
-just cluster-up <platform|pets>
-
-# Rebuild a single VM (destroy + re-provision + re-configure)
-just node-rebuild <vm-name> <platform|pets>
-
-# Run Ansible on a single host
-just tune <hostname>
-
-# Run Ansible on a group
-just tune-all <group-name>
-
-# Full day-1 bootstrap (Garage → platform → pets)
+# Full day-1 bootstrap (Garage on blade02 → lab → platform → pets)
 just bootstrap
 
+# Garage on blade02 (Ansible, bootstrap group); run before tofu init
+just garage
+
+# Ansible: blade02 only (site.yml), and the hypervisors' observability (hypervisors.yml)
+just tune blade02
+just tune-hypervisors [limit]
+
+# Validate (tofu validate, ansible syntax-check) + advisory linters
+just lint
+
 # Tear down a state directory
-just destroy <platform|pets>
+just destroy <lab|platform|pets>
+
+# A bootc VM's fresh OS, keeping its data disks (docs/migrating-a-vm-to-bootc.md)
+scripts/reinstall-os.py <vmid>
 ```
 
 ### Environment setup
@@ -75,67 +78,84 @@ running on GitHub off the mirror.
 
 ### Responsibility split
 
-**OpenTofu** = VM/LXC existence only. It provisions the VM in Proxmox (CPU, RAM, disks, cloud-init user+key) and stops there.  
-**Ansible** = everything inside the VM. Software, config, services.
-
-While these two tools are in use, do not mix up their purposes — Tofu does not install software; Ansible does not create VMs.
+**OpenTofu** creates every VM and configures it. VMs boot the shared bootc image
+(`images/bootc-base`: the OS and the agents every VM runs); Tofu pushes each VM's config, Quadlets
+and Bitwarden secrets over SSH (`modules/bootc_vm`, `scripts/push-vm.py`). Apps run as containers
+from public images or `images/apps/`.
+**Ansible** is left with what Tofu can't create: blade02 (the bootstrap node, needed before any
+state exists) and the hypervisors' observability. The user is leaning away from Ansible: don't add
+roles; new work goes in Tofu and the images.
 
 ### State directories
 
-`infra/tofu/` has three independent state directories, each with its own Garage S3 backend bucket key:
+`infra/tofu/` has three independent state directories, each with its own Garage S3 backend bucket key.
+`just bootstrap` applies them in this order:
 
-| Directory  | VMID range | Purpose |
-|------------|------------|---------|
-| `platform/` | 2xx | Only the UPS USB mapping (`ups_usb.tf`); every platform VM moved to `lab/` (pg01 last, Phase 4) |
-| `pets/`     | 1xx | No VMs since Phase 5 (every VM is in `lab/`): Authentik apps, Coder's Proxmox objects (coder@pve, roles, template VM 903, pool), the hand-made ollama VM's firewall |
-| `lab/`      | `.<VMID>`, outside the DHCP pool (`.20–.99`) | bootc VMs (`modules/bootc_vm`): actual (107), mealie (108), freshrss (109), searxng (111), ittools (112), immich (110), anamnesis (113), homeassistant (114), homepage (115), nextcloud (103), pg01 (221, the shared PostgreSQL), coder (116), coderdb (120, Coder's PostgreSQL), mcpgw (119, the MCP gateway), egress01 (117, on the agentsvc VNet), runner01 (118, CI), forgejo (106, git + registry + packages), proxy01 (200, the reverse proxy), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Every VM lands here as it migrates; platform/ and pets/ empty out. Not configured by Ansible (tag `bootc`, excluded from the inventory). |
+| Directory  | VMIDs | Purpose |
+|------------|-------|---------|
+| `lab/`      | `.<VMID>` = last octet, outside the DHCP pool (`.20–.99`) | Every VM, as a bootc VM (`modules/bootc_vm`): actual (107), mealie (108), freshrss (109), searxng (111), ittools (112), immich (110), anamnesis (113), homeassistant (114), homepage (115), nextcloud (103), pg01 (221, the shared PostgreSQL), coder (116), coderdb (120, Coder's PostgreSQL), mcpgw (119, the MCP gateway), egress01 (117, on the agentsvc VNet), runner01 (118, CI), forgejo (106, git + registry + packages), proxy01 (200, the reverse proxy), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Also the backup pools, the `coder` SDN zone and its VNets (`sdn.tf`). Tagged `bootc`, excluded from the Ansible inventory. |
+| `platform/` | none | Cluster settings: the UPS USB mapping (`ups_usb.tf`), the cluster firewall (`proxmox_firewall.tf`), the metrics server (`proxmox_metrics.tf`) |
+| `pets/`     | 903 | Authentik apps (`authentik_apps.tf`), Coder's Proxmox objects (`coder_proxmox.tf`: coder@pve, roles, the `coder` pool, workspace template VM 903), the hand-made ollama VM's firewall |
 | (none)      | 1000–1999 | Coder workspace VMs, created by Coder (template in `tofu/lab/files/coder/proxmox-vm/`), fenced to the `coder` Proxmox pool, tagged `coder_workspace` and excluded from the Ansible inventory. Never allocate these IDs to lab VMs. |
 | (none)      | 2000–2999 | Reserved, unused. Briefly held "holder" VMs for bootc data disks (retired 2026-11-28: data disks are now the VMs' own). Don't allocate. |
 
-There is no `cluster-dev/` directory yet (referenced in justfile, not yet created).
+Modules: `tofu/modules/bootc_vm` (every lab VM) and `tofu/modules/vm_firewall` (a VM's Proxmox
+firewall: inbound DROP plus admin SSH, the node_exporter scrape and the caller's rules).
 
-The shared VM module lives at `tofu/modules/vm/`. An `lxc/` module also exists for containers.
+Not in any state: blade02, the hand-made ollama VM (100, on grunt) and the syncer LXC (101).
 
 ### VM networking (critical)
 
-VMs use DHCP. MAC addresses are **deterministic from VMID**: `02:00:00:00:<vmid/256 hex>:<vmid%256 hex>`. This means UniFi can assign stable DHCP leases and DNS entries by MAC. **Do not change VMIDs on existing VMs** — it will change the MAC and break the lease.
+A lab VM's address is static: `cidrhost(subnet, vmid)`, so the VMID is the last octet, outside the
+DHCP pool `.20–.99` (the module refuses one inside it). Its name is `<vm>.<lab zone>` on dns01
+(`dns_a_record_set.bootc` in `dns01.tf`). MACs are deterministic from the VMID:
+`02:00:00:00:<vmid/256 hex>:<vmid%256 hex>`. **Do not change a VM's VMID**: its address, MAC, DNS
+record and every firewall rule naming it change with it. Coder workspaces use the same MAC scheme
+with static addresses in the agents subnet (offset 10 from the VMID range).
 
 ### Ansible inventory
 
 Two inventory sources merge at runtime:
-- **Static** (`inventory/hosts.yml`): blade02 only, in the `bootstrap` group. blade02 is a permanent management node that is NOT in any Tofu state.
-- **Dynamic** (`inventory/proxmox.yml`): queries Proxmox API, creates groups from VM tags. A VM tagged `obs_prometheus` in Proxmox lands in the `obs_prometheus` Ansible group.
+- **Static** (`inventory/hosts.yml`): blade02 (group `bootstrap`) and the Proxmox nodes (group
+  `hypervisors`). blade02 is a permanent management node that is NOT in any Tofu
+  state. `tofu/lab/obs01.tf` reads this file too (scrape targets).
+- **Dynamic** (`inventory/proxmox.yml`): running Proxmox guests not tagged `bootc` or
+  `coder_workspace`, grouped by tag. Today that's only the hand-made guests (ollama, syncer), and
+  site.yml's first play (`all:!hypervisors`) would reach them: limit runs to blade02 (`just tune
+  blade02`, `just garage`), never `just tune-all all`.
 
-So Proxmox tags in `tofu/*/main.tf` directly control which Ansible roles run on a VM. When adding a VM, set tags that match the Ansible group_vars and site.yml role assignments.
+### `site.yml` and `hypervisors.yml`
 
-### `site.yml` role mapping
+site.yml has two plays: the baseline (os_baseline, node_exporter, alloy) on `all:!hypervisors`, and
+the bootstrap roles on blade02. No vault: blade02's one secret (`garage_rpc_secret`) comes from
+Bitwarden through the env map, so run Ansible through `just`.
 
-Roles apply to groups, not individual hosts. Key assignments:
+- `hypervisors` (pxmx01–05, grunt; static in `inventory/hosts.yml`) → `hypervisors.yml` via `just tune-hypervisors [limit]`, observability only (Debian `prometheus-node-exporter`, `rsyslog` forwarding the journal + `/var/log/pve-firewall.log` to Alloy's syslog listener on obs02, Ceph mgr Prometheus module). Debian packages only, no PVE config touched. Kept out of `just bootstrap` because each node's `ansible` user (key login, passwordless sudo; `sudo` isn't installed on PVE by default) is created by hand.
+- `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources`. Not provisioned: the checkout, `.env` and the SSH key for pushes (forward the workstation's agent)
 
-- `apt_cache` (aptcache01) → os_baseline, apt_cache — first play, ahead of `all`
-- `all:!hypervisors` → os_baseline, node_exporter, alloy
-- `hypervisors` (pxmx01–05, grunt; static in `inventory/hosts.yml`) → **not in site.yml**: `hypervisors.yml` via `just tune-hypervisors [limit]`, observability only (Debian `prometheus-node-exporter`, `rsyslog` forwarding the journal + `/var/log/pve-firewall.log` to Alloy's syslog listener on obs02, Ceph mgr Prometheus module). Debian packages only, no PVE config touched. Kept out of `just bootstrap` because each node's `ansible` user (key login, passwordless sudo; `sudo` isn't installed on PVE by default) is created by hand.
-- `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources` (and pets' `agentsvc_admin_sources`). Not provisioned: the checkout, `.env` and the SSH key for pushes (forward the workstation's agent)
-- proxy01 (VM 200) is a **bootc VM** since Phase 3 (`tofu/lab/proxy.tf`; the `proxy` play and its roles `certbot`/`nginx_reverse_proxy` are unused): nginx and certbot from public images (never one from `code.<domain>`, which it serves), the wildcard certificate by Cloudflare DNS-01 (issued on the push, renewed by a timer; a fresh OS issues a new one). Vhosts: `tofu/lab/files/proxy/vhosts_*.yml` (placeholders `{{ homelab_domain }}`/`{{ lab_dns_zone }}`), rendered by Tofu, probed by obs01 and listed by homepage (its role `include_vars` them). Clients find it as `proxy.<domain>` (UniFi A record to `.200`; the vhost names are CNAMEs to it) and five UniFi policies pin `.200`. Single instance with HA restart, by decision (2026-11-29): a standby pair isn't worth keepalived's split-brain/flapping risk for ~46 s per update reboot; `for_each` keeps the door open (findings in the spec)
-- obs01 (VM 210) is a **bootc VM** since Phase 3 (`tofu/lab/obs01.tf`; `obs_prometheus` and its roles are unused): Prometheus, Alertmanager, blackbox, snmp, graphite and unpoller as Quadlets. Scrape inputs the Ansible role took from the inventory are read by Tofu: `inventory/hosts.yml` (hypervisors, bootstrap) and proxy01's vhost lists (blackbox probes, `group_vars/proxy/vhosts_*.yml`). snmp_exporter polls the two UPS network cards on the Management VLAN over SNMPv3, job `ups`; their addresses, per-card MIB module and the credentials are Bitwarden items (`obs_prometheus/...`), the SNMPv3 user is set by hand on each card, and UniFi "Lab: obs01 -> UPS cards SNMP" allows only obs01 -> the two card addresses on UDP 161. Alert rules: `tofu/lab/files/prometheus/rules/`; the push checks them and the configs with promtool/amtool before restarting anything. `fire.yml` = severity=critical, "needs a human, won't fix itself"; keep that bar. Alertmanager routes critical to the `fire` receiver, which posts to Discord (webhook: Bitwarden `obs_prometheus/alertmanager_discord_webhook_url`), and everything else to `null`
-- upsmon01 (VM 213, pinned to pxmx01, no HA) is a **bootc VM** since Phase 3 (`tofu/lab/upsmon01.tf`; `roles/ups_usb` is unused): the UPS plugged into pxmx01 by USB, passed through by the cluster USB mapping in `tofu/platform/ups_usb.tf`; NUT (`images/apps/nut`, Debian's) reads it with `usbhid-ups` (Debian's NUT has no USB-capable build of this UPS's Modbus driver, and the UPS's firmware has no Modbus option anyway, so no load/voltage/temperature from it), as the unprivileged `nut` user thanks to a pushed udev rule; upsd on localhost only, no upsmon, so nothing shuts down on low battery; nut_exporter on :9199 is scraped by obs01 as job `ups_nut`, instance `ups-pxmx01`, and the UPS rules cover its `network_ups_tools_*` metrics
-- `obs_loki` → loki
-- `obs_grafana` → grafana
-- authentik (VM 220) is a **bootc VM** since Phase 3 (`tofu/lab/authentik.tf`; `auth_app` and `roles/authentik` are unused): Authentik server + worker and its Postgres as Quadlets on a private Podman network, no container socket (embedded outpost only). The push recreates Tofu's `tofu-bootstrap` API token (Bitwarden `env/AUTHENTIK_TOKEN`) on a fresh database. Apps and providers stay in `tofu/pets/authentik_apps.tf`, reached through `auth.<domain>`
-- searxng (VM 111) and homepage (VM 115) are **bootc VMs** since Phase 4 (`tofu/lab/searxng.tf`, `homepage.tf`; the `searxng_app`/`homepage_app` plays and their roles are unused): searxng + Redis as Quadlets, settings rendered by Tofu, secret key from Bitwarden; homepage's rows come from proxy01's vhost lists (`local.proxy_vhosts_by_file`), so a new vhost shows up there on the next apply
-- actual (VM 107) is a **bootc VM** since Phase 4 (`tofu/lab/actual.tf`; the `budget_app` play and `roles/actual_budget` are unused): Actual Budget as a Quadlet, budget files on its data disk (`/var/lib/actual/data`), Authentik OIDC enforced (client secret from Bitwarden `actual/actual_budget_oidc_client_secret`)
-- freshrss (VM 109) and mealie (VM 108) are **bootc VMs** since Phase 4 (`tofu/lab/freshrss.tf`, `mealie.tf`; the `freshrss_app`/`mealie_app` plays and their roles are unused): databases on pg01 through `pg01.<lab zone>`, DB passwords (`all/<app>_db_pass`) and OIDC secrets from Bitwarden as Podman secrets. FreshRSS's DB settings live in `data/config.php`; the push re-points the host with `reconfigure.php`, so changing it here is enough. FreshRSS login is SSO only (`auth_type` `http_auth`, set by the same reconfigure): Apache's OIDC module hands FreshRSS the Authentik `preferred_username`, and a new user gets an account on first login
-- anamnesis (VM 113) is a **bootc VM** since Phase 4 (`tofu/lab/anamnesis.tf`; the `anamnesis_app` play and `roles/anamnesis` are unused), replacing the LXC of the same VMID: the upstream image (ghcr, pinned by digest; later releases may only be on `code.<domain>`'s registry), database on pg01, blobs in Garage on garage-apps, secrets from Bitwarden as Podman secrets, the first admin from the lab tfvar `anamnesis_bootstrap_admin`. No data disk: nothing on it to keep
-- homeassistant (VM 114) is a **bootc VM** since Phase 4 (`tofu/lab/homeassistant.tf`; the `homeassistant_app` play and `roles/homeassistant` are unused): HA, Zigbee2MQTT, Mosquitto and unbound (`images/apps/unbound`) as host-network Quadlets; the push runs `files/homeassistant/ha-setup.py` with HA stopped (configs onto the data disk, secrets from Bitwarden via `/run`, pinned hass-oidc-auth, `.storage/http` proxy trust = proxy01 only). Other custom components belong to HA's marketplace (no HACS). UniFi "Lab: Home Assistant -> Zigbee" pins `.114`. Bootc VMs have no `/etc/localtime`: use `TZ=` in Quadlets, never bind-mount it
-- immich (VM 110) is a **bootc VM** since Phase 4 (`tofu/lab/immich.tf`; the `immich_app` play and `roles/immich` are unused): server, ML, valkey and its own PostgreSQL (Immich's image, pgvector; moved off pg01) as Quadlets on a private network. Photos on the 700G HDD data disk (`/var/lib/immich`), the database on a 20G SSD one (`/var/lib/immich_db`), nightly `pg_dumps` onto the HDD disk. `DB_VECTOR_EXTENSION=pgvector`: switching to VectorChord is a deliberate step, not something Immich should do on its own
-- nextcloud (VM 103) is a **bootc VM** since Phase 4 (`tofu/lab/nextcloud.tf`; the `nextcloud_app` play and `roles/nextcloud` are unused), rebuilt fresh (the old VM held only default files; design: `docs/specs/2026-11-29-nextcloud-bootc-design.md`): Nextcloud (`nc.<domain>`), its own Postgres, valkey and Collabora Online (`office.<domain>`, Nextcloud Office) as Quadlets on a private network; LAN-only, federation and phone-home apps disabled. Code/config and Postgres on a 20G SSD data disk (`/var/lib/nextcloud`), user files and nightly `pg_dumps` on a 200G HDD one (`/var/lib/nextcloud_files`). The push runs `files/nextcloud/nc-setup.py` (occ settings, apps, Collabora, the Authentik `user_oidc` provider); the local `admin` logs in at `/login?direct=1` (break-glass). Calendar/contacts not installed (user: maybe later, try with a test calendar first)
-- forgejo (VM 106) is a **bootc VM** since Phase 5 (`tofu/lab/forgejo.tf`; the `forgejo_app` play and its host vars are gone, `roles/forgejo` unused), migrated in place with the same images and data disk (100G HDD, `/var/lib/forgejo`: `data/` = Forgejo's /data with repos, packages, SSH host keys and `app.ini`; `postgres/` = its PostgreSQL 16, superuser `forgejo`): Forgejo and its Postgres as Quadlets on a private network, the `FORGEJO__*` settings in the Quadlet and the secrets as Podman secrets (`__FILE`). Images public only (codeberg, docker.io), never its own registry. The push (`files/forgejo/forgejo-setup.py`) keeps the Authentik OAuth source and registers the Actions runner's shared secret (`all/forgejo_runner_secret`). Nightly `pg_dumps` onto the data disk. VM firewall: 3000 and 2222 from proxy01 only; everyone else comes through `code.<domain>`
-- runner01 (VM 118) is a **bootc VM** since Phase 5 (`tofu/lab/runner01.tf`; the `forgejo_runner` play is gone, the role unused), rebuilt fresh: forgejo-runner as a Quadlet driving the VM's podman through its Docker-compatible API (`podman.socket`, linked at `/run/docker.sock` so the runner can hand it to jobs), SELinux separation off between its containers (dedicated build box: nested podman, `/dev/kvm`), QEMU binfmt for arm64 registered at boot. The config is assembled on the VM from the shared secret (`all/forgejo_runner_secret`; its UUID is the secret's first 16 characters, so it never goes through Tofu). Workflows build through a pinned `docker-container` BuildKit builder (buildx's default driver needs Docker's own daemon); the change was proven on a throwaway runner VM first
-- pg01 (VM 221) is a **bootc VM** since Phase 4 (`tofu/lab/pg01.tf`; the `postgres_primary` play and its group vars are gone; `roles/postgresql` is unused): the shared PostgreSQL for mealie, freshrss, anamnesis and homeassistant, the official `postgres` image as a host-network Quadlet, data on its 40G SSD data disk (`/var/lib/postgresql/data`), config/pg_hba pushed by Tofu (lab subnet only, scram, the superuser refused over TCP, self-signed TLS made once on the disk). Clients use `pg01.<lab zone>`. Roles and databases are created by the push from Bitwarden (`all/<app>_db_pass`, `files/postgres/pg-setup.py`, shared with coderdb), so a fresh bootstrap gets empty databases; a new app = an entry in `local.pg01_apps`. Nightly `pg_dumps` go to the backup NAS over NFS (lab tfvar `pg01_backup_nfs`, a pushed `var-lib-pg_backups.mount`; the dump unit requires the mount, so a NAS outage fails the dump and `PostgresBackupStale` fires instead of filling the OS disk). the UniFi backup-NAS NFS policy pins `.221`
-- coderdb (VM 120) is a **bootc VM** since Phase 5 (`tofu/lab/coderdb.tf`; the `coder_postgres` play and its group vars are gone): Coder's own PostgreSQL, pg01's pattern with the shared `files/postgres/` (dump/restore into the official image, data on its 20G SSD data disk, pg_hba = `coder` from Coder's /32 only, scram, TLS; Coder connects with `sslmode=require`). Nightly `pg_dumps` stay on the data disk, carried off-host by vzdump
-- coder (VM 116) is a **bootc VM** since Phase 5 (`tofu/lab/coder.tf`; the `coder_app` play, `roles/coder` and its vars are unused/gone), rebuilt fresh: all its state is in coderdb. Coder as a Quadlet (no DB, no container socket); secrets as Podman secrets from Bitwarden (`coder/*`, `all/coder_db_password`, `all/forgejo_keys_client_token`). The push (`files/coder/coder-setup.py`) creates the `coder-admin` Owner on a fresh database and logs in per run to push the workspace template (`files/coder/proxmox-vm/main.tf`, variables in `local.coder_template_vars`) only when it or its variables changed, so no token is stored anywhere. Authentik login, limited to members of the hand-made Authentik group `coder-users` by a policy in `authentik_apps.tf`; metrics on :2112. Workspace placement nodes: lab tfvar `coder_workspace_nodes`
-- egress01 (VM 117) is a **bootc VM** since Phase 5 (`tofu/lab/egress01.tf`; the `egress_proxy` and `ntp_server` plays are gone, their roles unused), rebuilt fresh on the `agentsvc` VNet at the VMID in the AgentSvc subnet (lab tfvar `agentsvc_network`; AgentSvc's DHCP pool is `.20–.99`): mitmproxy as a Quadlet for Coder workspaces (no TLS interception; refuses non-public destinations; destination allowlist `local.egress01_allowlist`, in shadow mode: misses are logged as "egress would refuse", not blocked) and the base image's chrony serving the workspace subnet (pushed `/etc/chrony.conf`), so workspaces need no internet NTP. Workspaces find it as `egress01.<lab zone>`
-- mcpgw (VM 119) is a **bootc VM** since Phase 5 (`tofu/lab/mcpgw.tf`; the `agentgateway_app` play and its vars are gone, `roles/agentgateway` is unused): agentgateway + the coder-authz sidecar as Quadlets on a private network (MCP gateway: Authentik login for MCP clients, per-tool CEL rules in `mcp_rules`, upstream servers in `mcp_targets`, both in `local.mcpgw_config`. Hybrid storage: the templated config file is the read-only baseline, servers/policies added in its UI live in SQLite on the VM, on its 5G SSD data disk (`/var/lib/agentgateway`), hence the backup pool; VM firewall: 3000/4001 from proxy01 only). Also serves the lab's local models to Coder workspaces at `mcp.<domain>/llm/v1` (`llm` section, models in `llm_models`; an entry's optional `defaults`/`overrides` set request-body fields, e.g. `qwen3.8-flash-next-fast` is Flash-Next with `reasoning_effort: none` for editors' utility calls; `qwen3-embedding` is a CPU-only Ollama model): callers present their workspace's Coder agent token, which the `coder-authz` sidecar (`files/mcpgw/coder_authz.py`) checks with Coder; upstreams are Ollama and PolyStrata on the hand-managed ollama VM (VM 100 on grunt, not in tofu except its Proxmox firewall, `tofu/pets/ollama_firewall.tf`: model ports from mcpgw only). The Coder template writes a Kilo Code config (`KILO_CONFIG`) with that token
+### Lab VMs
+
+Per-VM notes (each VM is `tofu/lab/<vm>.tf`; config and helper scripts in `tofu/lab/files/<vm>/`):
+
+- proxy01 (VM 200, `tofu/lab/proxy.tf`): nginx and certbot from public images (never one from `code.<domain>`, which it serves), the wildcard certificate by Cloudflare DNS-01 (issued on the push, renewed by a timer; a fresh OS issues a new one). Vhosts: `tofu/lab/files/proxy/vhosts_*.yml` (placeholders `{{ homelab_domain }}`/`{{ lab_dns_zone }}`), rendered by Tofu, probed by obs01 and listed by homepage. Clients find it as `proxy.<domain>` (UniFi A record to `.200`; the vhost names are CNAMEs to it) and five UniFi policies pin `.200`. Single instance with HA restart, by decision (2026-11-29): a standby pair isn't worth keepalived's split-brain/flapping risk for ~46 s per update reboot; `for_each` keeps the door open (findings in the spec)
+- obs01 (VM 210, `tofu/lab/obs01.tf`): Prometheus, Alertmanager, blackbox, snmp, graphite and unpoller as Quadlets. Scrape inputs Tofu reads: `inventory/hosts.yml` (hypervisors, bootstrap) and proxy01's vhost lists (blackbox probes). snmp_exporter polls the two UPS network cards on the Management VLAN over SNMPv3, job `ups`; their addresses, per-card MIB module and the credentials are Bitwarden items (`obs_prometheus/...`), the SNMPv3 user is set by hand on each card, and UniFi "Lab: obs01 -> UPS cards SNMP" allows only obs01 -> the two card addresses on UDP 161. Alert rules: `tofu/lab/files/prometheus/rules/`; the push checks them and the configs with promtool/amtool before restarting anything. `fire.yml` = severity=critical, "needs a human, won't fix itself"; keep that bar. Alertmanager routes critical to the `fire` receiver, which posts to Discord (webhook: Bitwarden `obs_prometheus/alertmanager_discord_webhook_url`), and everything else to `null`
+- obs02 (VM 211, `tofu/lab/obs02.tf`): Loki, and Alloy's syslog listener that the hypervisors' rsyslog forwards to. obs03 (VM 212, `tofu/lab/obs03.tf`): Grafana
+- upsmon01 (VM 213, pinned to pxmx01, no HA, `tofu/lab/upsmon01.tf`): the UPS plugged into pxmx01 by USB, passed through by the cluster USB mapping in `tofu/platform/ups_usb.tf`; NUT (`images/apps/nut`, Debian's) reads it with `usbhid-ups` (Debian's NUT has no USB-capable build of this UPS's Modbus driver, and the UPS's firmware has no Modbus option anyway, so no load/voltage/temperature from it), as the unprivileged `nut` user thanks to a pushed udev rule; upsd on localhost only, no upsmon, so nothing shuts down on low battery; nut_exporter on :9199 is scraped by obs01 as job `ups_nut`, instance `ups-pxmx01`, and the UPS rules cover its `network_ups_tools_*` metrics
+- authentik (VM 220, `tofu/lab/authentik.tf`): Authentik server + worker and its Postgres as Quadlets on a private Podman network, no container socket (embedded outpost only). The push recreates Tofu's `tofu-bootstrap` API token (Bitwarden `env/AUTHENTIK_TOKEN`) on a fresh database. Apps and providers stay in `tofu/pets/authentik_apps.tf`, reached through `auth.<domain>`
+- searxng (VM 111) and homepage (VM 115, `tofu/lab/searxng.tf`, `homepage.tf`): searxng + Redis as Quadlets, settings rendered by Tofu, secret key from Bitwarden; homepage's rows come from proxy01's vhost lists (`local.proxy_vhosts_by_file`), so a new vhost shows up there on the next apply
+- actual (VM 107, `tofu/lab/actual.tf`): Actual Budget as a Quadlet, budget files on its data disk (`/var/lib/actual/data`), Authentik OIDC enforced (client secret from Bitwarden `actual/actual_budget_oidc_client_secret`)
+- freshrss (VM 109) and mealie (VM 108, `tofu/lab/freshrss.tf`, `mealie.tf`): databases on pg01 through `pg01.<lab zone>`, DB passwords (`all/<app>_db_pass`) and OIDC secrets from Bitwarden as Podman secrets. FreshRSS's DB settings live in `data/config.php`; the push re-points the host with `reconfigure.php`, so changing it here is enough. FreshRSS login is SSO only (`auth_type` `http_auth`, set by the same reconfigure): Apache's OIDC module hands FreshRSS the Authentik `preferred_username`, and a new user gets an account on first login
+- anamnesis (VM 113, `tofu/lab/anamnesis.tf`), replacing the LXC of the same VMID: the upstream image (ghcr, pinned by digest; later releases may only be on `code.<domain>`'s registry), database on pg01, blobs in Garage on garage-apps, secrets from Bitwarden as Podman secrets, the first admin from the lab tfvar `anamnesis_bootstrap_admin`. No data disk: nothing on it to keep
+- homeassistant (VM 114, `tofu/lab/homeassistant.tf`): HA, Zigbee2MQTT, Mosquitto and unbound (`images/apps/unbound`) as host-network Quadlets; the push runs `files/homeassistant/ha-setup.py` with HA stopped (configs onto the data disk, secrets from Bitwarden via `/run`, pinned hass-oidc-auth, `.storage/http` proxy trust = proxy01 only). Other custom components belong to HA's marketplace (no HACS). UniFi "Lab: Home Assistant -> Zigbee" pins `.114`. Bootc VMs have no `/etc/localtime`: use `TZ=` in Quadlets, never bind-mount it
+- immich (VM 110, `tofu/lab/immich.tf`): server, ML, valkey and its own PostgreSQL (Immich's image, pgvector; moved off pg01) as Quadlets on a private network. Photos on the 700G HDD data disk (`/var/lib/immich`), the database on a 20G SSD one (`/var/lib/immich_db`), nightly `pg_dumps` onto the HDD disk. `DB_VECTOR_EXTENSION=pgvector`: switching to VectorChord is a deliberate step, not something Immich should do on its own
+- nextcloud (VM 103, `tofu/lab/nextcloud.tf`; design: `docs/specs/2026-11-29-nextcloud-bootc-design.md`): Nextcloud (`nc.<domain>`), its own Postgres, valkey and Collabora Online (`office.<domain>`, Nextcloud Office) as Quadlets on a private network; LAN-only, federation and phone-home apps disabled. Code/config and Postgres on a 20G SSD data disk (`/var/lib/nextcloud`), user files and nightly `pg_dumps` on a 200G HDD one (`/var/lib/nextcloud_files`). The push runs `files/nextcloud/nc-setup.py` (occ settings, apps, Collabora, the Authentik `user_oidc` provider); the local `admin` logs in at `/login?direct=1` (break-glass). Calendar/contacts not installed (user: maybe later, try with a test calendar first)
+- forgejo (VM 106, `tofu/lab/forgejo.tf`), migrated in place with the same images and data disk (100G HDD, `/var/lib/forgejo`: `data/` = Forgejo's /data with repos, packages, SSH host keys and `app.ini`; `postgres/` = its PostgreSQL 16, superuser `forgejo`): Forgejo and its Postgres as Quadlets on a private network, the `FORGEJO__*` settings in the Quadlet and the secrets as Podman secrets (`__FILE`). Images public only (codeberg, docker.io), never its own registry. The push (`files/forgejo/forgejo-setup.py`) keeps the Authentik OAuth source and registers the Actions runner's shared secret (`all/forgejo_runner_secret`). Nightly `pg_dumps` onto the data disk. VM firewall: 3000 and 2222 from proxy01 only; everyone else comes through `code.<domain>`
+- runner01 (VM 118, `tofu/lab/runner01.tf`), rebuilt fresh: forgejo-runner as a Quadlet driving the VM's podman through its Docker-compatible API (`podman.socket`, linked at `/run/docker.sock` so the runner can hand it to jobs), SELinux separation off between its containers (dedicated build box: nested podman, `/dev/kvm`), QEMU binfmt for arm64 registered at boot. The config is assembled on the VM from the shared secret (`all/forgejo_runner_secret`; its UUID is the secret's first 16 characters, so it never goes through Tofu). Workflows build through a pinned `docker-container` BuildKit builder (buildx's default driver needs Docker's own daemon)
+- pg01 (VM 221, `tofu/lab/pg01.tf`): the shared PostgreSQL for mealie, freshrss, anamnesis and homeassistant, the official `postgres` image as a host-network Quadlet, data on its 40G SSD data disk (`/var/lib/postgresql/data`), config/pg_hba pushed by Tofu (lab subnet only, scram, the superuser refused over TCP, self-signed TLS made once on the disk). Clients use `pg01.<lab zone>`. Roles and databases are created by the push from Bitwarden (`all/<app>_db_pass`, `files/postgres/pg-setup.py`, shared with coderdb), so a fresh bootstrap gets empty databases; a new app = an entry in `local.pg01_apps`. Nightly `pg_dumps` go to the backup NAS over NFS (lab tfvar `pg01_backup_nfs`, a pushed `var-lib-pg_backups.mount`; the dump unit requires the mount, so a NAS outage fails the dump and `PostgresBackupStale` fires instead of filling the OS disk). The UniFi backup-NAS NFS policy pins `.221`
+- coderdb (VM 120, `tofu/lab/coderdb.tf`): Coder's own PostgreSQL, pg01's pattern with the shared `files/postgres/` (dump/restore into the official image, data on its 20G SSD data disk, pg_hba = `coder` from Coder's /32 only, scram, TLS; Coder connects with `sslmode=require`). Nightly `pg_dumps` stay on the data disk, carried off-host by vzdump
+- coder (VM 116, `tofu/lab/coder.tf`), rebuilt fresh: all its state is in coderdb. Coder as a Quadlet (no DB, no container socket); secrets as Podman secrets from Bitwarden (`coder/*`, `all/coder_db_password`, `all/forgejo_keys_client_token`). The push (`files/coder/coder-setup.py`) creates the `coder-admin` Owner on a fresh database and logs in per run to push the workspace template (`files/coder/proxmox-vm/main.tf`, variables in `local.coder_template_vars`) only when it or its variables changed, so no token is stored anywhere. Authentik login, limited to members of the hand-made Authentik group `coder-users` by a policy in `authentik_apps.tf`; metrics on :2112. Workspace placement nodes: lab tfvar `coder_workspace_nodes`
+- egress01 (VM 117, `tofu/lab/egress01.tf`), rebuilt fresh on the `agentsvc` VNet at the VMID in the AgentSvc subnet (lab tfvar `agentsvc_network`; AgentSvc's DHCP pool is `.20–.99`): mitmproxy as a Quadlet for Coder workspaces (no TLS interception; refuses non-public destinations; destination allowlist `local.egress01_allowlist`, in shadow mode: misses are logged as "egress would refuse", not blocked) and the base image's chrony serving the workspace subnet (pushed `/etc/chrony.conf`), so workspaces need no internet NTP. Workspaces find it as `egress01.<lab zone>`
+- mcpgw (VM 119, `tofu/lab/mcpgw.tf`): agentgateway + the coder-authz sidecar as Quadlets on a private network (MCP gateway: Authentik login for MCP clients, per-tool CEL rules in `mcp_rules`, upstream servers in `mcp_targets`, both in `local.mcpgw_config`. Hybrid storage: the templated config file is the read-only baseline, servers/policies added in its UI live in SQLite on the VM, on its 5G SSD data disk (`/var/lib/agentgateway`), hence the backup pool; VM firewall: 3000/4001 from proxy01 only). Also serves the lab's local models to Coder workspaces at `mcp.<domain>/llm/v1` (`llm` section, models in `llm_models`; an entry's optional `defaults`/`overrides` set request-body fields, e.g. `qwen3.8-flash-next-fast` is Flash-Next with `reasoning_effort: none` for editors' utility calls; `qwen3-embedding` is a CPU-only Ollama model): callers present their workspace's Coder agent token, which the `coder-authz` sidecar (`files/mcpgw/coder_authz.py`) checks with Coder; upstreams are Ollama and PolyStrata on the hand-managed ollama VM (VM 100 on grunt, not in tofu except its Proxmox firewall, `tofu/pets/ollama_firewall.tf`: model ports from mcpgw only). The Coder template writes a Kilo Code config (`KILO_CONFIG`) with that token
 
 ### Agent support services
 
@@ -178,7 +198,12 @@ by `proxy-coder-allow.timer` (empty = nobody), so bootstrap needs no proxy re-ru
 
 ### APT proxy
 
-Every Ansible-managed host (and every Coder workspace) fetches packages through `aptcache01` (apt-cacher-ng, port 3142), so a server that only needs the internet for packages can lose internet access. Since Phase 3 it's a bootc VM in `tofu/lab` (`aptcache01.<lab zone>`, `.230`; apt-cacher-ng from `images/apps/apt-cacher-ng`), and `roles/apt_cache` is unused. The proxy is an allowlist: plain-HTTP repos only via its Remap rules, HTTPS repos only by tunnel to the hosts in `acng_passthrough_hosts` (`tofu/lab/aptcache01.tf`). When a role adds a new HTTPS repo, add its host there, and give its `deb822_repository` task `environment: "{{ apt_proxy_env | default({}) }}"` so the signing-key download goes through the proxy too. The `bootstrap` group is exempt (`apt_proxy_host: ""`).
+Coder workspaces fetch packages through `aptcache01` (apt-cacher-ng, port 3142,
+`aptcache01.<lab zone>`, `.230`; `images/apps/apt-cacher-ng`), so they need no internet for
+packages. It also runs Zot (`:5000`), the pull-through registry cache bootc VMs try first. The apt
+proxy is an allowlist: plain-HTTP repos only via its Remap rules, HTTPS repos only by tunnel to the
+hosts in `acng_passthrough_hosts` (`tofu/lab/aptcache01.tf`); a new HTTPS repo for workspaces needs
+its host there. blade02 is exempt (`apt_proxy_host: ""` for the `bootstrap` group).
 
 ### Platform topology
 
@@ -201,36 +226,46 @@ Raspberry Pi nodes: blade01-blade04. Each is a Raspberry Pi 4 with a consumer-gr
 
 ### Adding a new VM
 
-1. Add entry to `locals.vms` in `tofu/<state>/main.tf` with VMID, node, resources, tags.
-2. Run `just plan <state>` then `just cluster-up <state>` to provision.
-3. Ansible picks it up automatically via dynamic inventory on next run — no inventory file edits needed, as long as tags match existing groups.
-4. If a new role is needed, add it to `site.yml` and create the role under `ansible/roles/`.
+1. A new `tofu/lab/<vm>.tf` calling `modules/bootc_vm`; copy a similar VM (ittools: stateless;
+   actual or pg01: data disks and a backup pool). VMID = a free last octet outside the DHCP pool.
+   What runs on it is the push: `files`, `run`, `secrets` (Bitwarden item names), Quadlets.
+2. Add it to `dns_a_record_set.bootc` (`dns01.tf`), and to `local.ha_vms` plus the `depends_on`
+   list in `main.tf` if it should have HA.
+3. Exposed to anything beyond the lab: give it a `modules/vm_firewall` (peers by `module.<vm>.ip`).
+   Behind proxy01: a vhost in `files/proxy/vhosts_*.yml`.
+4. `just plan lab`, then `just cluster-up lab`.
 
 ### proxmox_haresource dependency trap
 
 `proxmox_haresource` references a VM by its integer ID (`"vm:107"`). When that value comes from a local constant rather than a resource attribute, Tofu sees **no implicit dependency** on the VM actually existing and will create the HA resource in parallel — which fails or races.
 
-**Always** wire the resource ID through the module output and add an explicit `depends_on`:
+**Always** take the ID from the module output and add an explicit `depends_on` (`tofu/lab/main.tf`):
 
 ```hcl
+locals {
+  ha_vms = {
+    actual = module.actual.vmid   # not a literal 107
+  }
+}
+
 resource "proxmox_haresource" "vm" {
-  for_each    = { for k, v in local.vms : k => v if try(v.ha, false) }
-  resource_id = "vm:${module.vm[each.key].vmid}"   # not each.value.vmid
+  for_each    = local.ha_vms
+  resource_id = "vm:${each.value}"
   state       = "started"
 
-  depends_on = [module.vm]
+  depends_on = [module.actual]
 }
 ```
 
-This pattern has burned the codebase twice. Do not revert to `each.value.vmid`.
+This pattern has burned the codebase twice. Do not revert to literal VMIDs.
 
 ### Disk device references
 
-Always use `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsiN` instead of `/dev/sdX` when referencing disks in Ansible roles or scripts. The `sdX` name depends on PCI probe order at boot and is not stable — this project has directly observed the same `scsi2` data disk mapping to `sda` on some VMs and `sdb` on others depending on which PCI SCSI controller the kernel enumerated first.
+Always use `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsiN` instead of `/dev/sdX` when referencing disks in pushed units or scripts. The `sdX` name depends on PCI probe order at boot and is not stable — this project has directly observed the same `scsi2` data disk mapping to `sda` on some VMs and `sdb` on others depending on which PCI SCSI controller the kernel enumerated first.
 
-In the VM module, the OS disk is `scsi1` and data disks start at `scsi2`, so the first (and usually only) data disk is always `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2`.
+In `modules/bootc_vm`, the OS disk is `scsi1` and data disks start at `scsi2`, so the first (and usually only) data disk is always `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2`.
 
-### bootc image pipeline (migration in progress)
+### bootc image pipeline
 
 `images/bootc-base/` is the template image for bootc VMs (Fedora bootc, pinned major; see
 `docs/specs/2026-11-22-bootc-migration.md`). It holds only what every VM shares and nothing
@@ -256,6 +291,18 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
   the automatic token gets 401 on push); build and push are one `buildx --push` (a separate
   `docker push` of the big layers hits proxy01's idle keep-alive); bootc-image-builder under
   Docker needs `--cgroupns=host`; job logs aren't public, so read the run in the Forgejo UI.
+
+### Coder workspace base image
+
+Coder workspaces are Debian, not bootc: full clones of template VM 903 (`tofu/pets/coder_proxmox.tf`),
+whose disk is `images/workspace-base`: the pinned Debian 13 genericcloud image (`source.conf`, dated
+build + SHA-512) with qemu-guest-agent, curl, sudo, systemd-timesyncd and git baked in by
+virt-customize. `.forgejo/workflows/workspace-base.yml` builds it, boot-tests it (`boot-test.py`:
+NoCloud seed, checks through the guest agent) and publishes generic package `workspace-base-disk`;
+pets pins a version (`local.workspace_disk_version`). Bumping it replaces VM 903 (and its coder@pve
+grant, which Proxmox deletes with the VM); existing workspaces keep their disks, new ones get the new
+base. Workspaces have no internet at first boot, so anything they need before Coder's first SSH
+belongs in the image, not in cloud-init.
 
 ### bootc VMs (`tofu/lab`, `modules/bootc_vm`)
 
@@ -294,8 +341,7 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
   The channel switch retries in `homelab-track-channel.service`, so pushes don't need Forgejo up.
 - DR: blade02 mirrors the newest release install disks (`roles/bootc_disk_mirror`, Garage web on
   :3902); set `install_disk_url` in `tofu/lab` to it when Forgejo isn't up yet.
-- Migrating a VM: `docs/migrating-a-vm-to-bootc.md`. Lab DHCP is `.20–.99`; not-yet-migrated DHCP
-  VMs above that keep temporary UniFi reservations (list in the spec), removed as each migrates.
+- Migrating a VM: `docs/migrating-a-vm-to-bootc.md`. Lab DHCP is `.20–.99`.
 - Never run `pdnsutil tsigkey list` (it prints the secret). Rotate with
   `scripts/bw-run -- scripts/bw-generate.py dns/tsig-tofu --rotate`, then targeted-apply dns01's push
   before a full apply (a full plan refreshes records with the new key first and fails NOTAUTH).

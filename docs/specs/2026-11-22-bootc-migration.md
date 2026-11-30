@@ -661,6 +661,22 @@ created after the first push).
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.
+  - Done 2026-11-30:
+    - Ansible: the 32 roles no play used, their vars and `fix-db-passwords.yml` are gone;
+      site.yml = baseline on `all:!hypervisors` + the bootstrap roles on blade02.
+    - ansible-vault is gone: `garage_rpc_secret`, its last real user, comes from Bitwarden
+      (`blade02/garage_rpc_secret`) through the env map (check mode: `garage.toml` unchanged);
+      `fill-vault-stubs`/`vault-to-bitwarden` went with it.
+    - `modules/lxc`, `modules/vm` and the empty `vm`/`lxc` blocks in platform and pets are gone;
+      the boot bench (bench01, VM 900, `tofu/bench`) was destroyed and removed.
+    - Workspace template: 903 was a clone of the hand-made 901, whose vendor snippet
+      (`cephfs:snippets/userconfig.yaml`) installed the guest agent and curl at each clone's first
+      boot. Now `images/workspace-base` (CI-built, boot-tested, pinned Debian cloud image) is 903's
+      disk. Proxmox deletes a VM's ACLs with it, so replacing 903 dropped coder@pve's clone grant
+      until the next apply (~10 min): the grants are now replaced with the template.
+    - The snippet stays: ollama (100), the four workspaces made before this (1000–1003) and two
+      hand-made guests, `numa-test` (102) and `tsexit` (999), still name it, and Proxmox won't
+      start a VM whose snippet is missing.
 
 ## Open items
 
