@@ -31,6 +31,17 @@ jobs:
           echo "${{ secrets.PACKAGE_TOKEN }}" | docker login "${GITHUB_SERVER_URL#https://}" \
             -u "${GITHUB_REPOSITORY_OWNER,,}" --password-stdin
 
+      # A docker-container builder (BuildKit in its own container, pinned) works on Docker and on
+      # podman's Docker-compatible API alike (runner01 is the latter since Phase 5); buildx's
+      # default `docker` driver needs Docker's own daemon. Host network, so it reaches the
+      # registry the way the VM does. Reused across jobs when the container is still there.
+      - name: BuildKit builder
+        run: |
+          docker buildx create --name ci --driver docker-container --use \
+            --driver-opt image=docker.io/moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb \
+            --driver-opt network=host >/dev/null
+          docker buildx inspect --bootstrap >/dev/null
+
       - name: Build and push every app image
         run: |
           set -euo pipefail
