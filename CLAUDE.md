@@ -18,7 +18,7 @@ just bootstrap
 # Garage on blade02 (Ansible, bootstrap group); run before tofu init
 just garage
 
-# Ansible: blade02 only (site.yml), and the hypervisors' observability (hypervisors.yml)
+# Ansible: blade02 (site.yml; same as `just garage`) and the hypervisors' observability
 just tune blade02
 just tune-hypervisors [limit]
 
@@ -93,10 +93,10 @@ roles; new work goes in Tofu and the images.
 
 | Directory  | VMIDs | Purpose |
 |------------|-------|---------|
-| `lab/`      | `.<VMID>` = last octet, outside the DHCP pool (`.20–.99`) | Every VM, as a bootc VM (`modules/bootc_vm`): actual (107), mealie (108), freshrss (109), searxng (111), ittools (112), immich (110), anamnesis (113), homeassistant (114), homepage (115), nextcloud (103), pg01 (221, the shared PostgreSQL), coder (116), coderdb (120, Coder's PostgreSQL), mcpgw (119, the MCP gateway), egress01 (117, on the agentsvc VNet), runner01 (118, CI), forgejo (106, git + registry + packages), proxy01 (200, the reverse proxy), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Also the backup pools, the `coder` SDN zone and its VNets (`sdn.tf`). Tagged `bootc`, excluded from the Ansible inventory. |
+| `lab/`      | `.<VMID>` = last octet, outside the DHCP pool (`.20–.99`) | Every VM, as a bootc VM (`modules/bootc_vm`): actual (107), mealie (108), freshrss (109), searxng (111), ittools (112), immich (110), anamnesis (113), homeassistant (114), homepage (115), nextcloud (103), pg01 (221, the shared PostgreSQL), coder (116), coderdb (120, Coder's PostgreSQL), mcpgw (119, the MCP gateway), egress01 (117, on the agentsvc VNet), runner01 (118, CI), forgejo (106, git + registry + packages), proxy01 (200, the reverse proxy), tsrouter01/02 (201/202, Tailscale subnet routers), obs01 (210, Prometheus + Alertmanager), obs02 (211, Loki + syslog intake), obs03 (212, Grafana), upsmon01 (213), authentik (220), garage-apps (222), aptcache01 (230), dns01 (240), canary01 (241). Also the backup pools, the `coder` SDN zone and its VNets (`sdn.tf`). Tagged `bootc`. |
 | `platform/` | none | Cluster settings: the UPS USB mapping (`ups_usb.tf`), the cluster firewall (`proxmox_firewall.tf`), the metrics server (`proxmox_metrics.tf`) |
 | `pets/`     | 903 | Authentik apps (`authentik_apps.tf`), Coder's Proxmox objects (`coder_proxmox.tf`: coder@pve, roles, the `coder` pool, workspace template VM 903), the hand-made ollama VM's firewall |
-| (none)      | 1000–1999 | Coder workspace VMs, created by Coder (template in `tofu/lab/files/coder/proxmox-vm/`), fenced to the `coder` Proxmox pool, tagged `coder_workspace` and excluded from the Ansible inventory. Never allocate these IDs to lab VMs. |
+| (none)      | 1000–1999 | Coder workspace VMs, created by Coder (template in `tofu/lab/files/coder/proxmox-vm/`), fenced to the `coder` Proxmox pool, tagged `coder_workspace`. Never allocate these IDs to lab VMs. |
 | (none)      | 2000–2999 | Reserved, unused. Briefly held "holder" VMs for bootc data disks (retired 2026-11-28: data disks are now the VMs' own). Don't allocate. |
 
 Modules: `tofu/modules/bootc_vm` (every lab VM) and `tofu/modules/vm_firewall` (a VM's Proxmox
@@ -115,23 +115,19 @@ with static addresses in the agents subnet (offset 10 from the VMID range).
 
 ### Ansible inventory
 
-Two inventory sources merge at runtime:
-- **Static** (`inventory/hosts.yml`): blade02 (group `bootstrap`) and the Proxmox nodes (group
-  `hypervisors`). blade02 is a permanent management node that is NOT in any Tofu
-  state. `tofu/lab/obs01.tf` reads this file too (scrape targets).
-- **Dynamic** (`inventory/proxmox.yml`): running Proxmox guests not tagged `bootc` or
-  `coder_workspace`, grouped by tag. Today that's only the hand-made guests (ollama, syncer), and
-  site.yml's first play (`all:!hypervisors`) would reach them: limit runs to blade02 (`just tune
-  blade02`, `just garage`), never `just tune-all all`.
+One static file, `inventory/hosts.yml`: blade02 (group `bootstrap`) and the Proxmox nodes (group
+`hypervisors`). blade02 is a permanent management node that is NOT in any Tofu state.
+`tofu/lab/obs01.tf` reads this file too (scrape targets). There's no dynamic Proxmox inventory: no
+VM is configured by Ansible, and the hand-made guests (ollama, syncer) are managed by hand.
 
 ### `site.yml` and `hypervisors.yml`
 
-site.yml has two plays: the baseline (os_baseline, node_exporter, alloy) on `all:!hypervisors`, and
-the bootstrap roles on blade02. No vault: blade02's one secret (`garage_rpc_secret`) comes from
+site.yml has one play, on blade02 (`bootstrap`). No OS baseline role: blade02 is a hand-built
+pet. No vault: blade02's one secret (`garage_rpc_secret`) comes from
 Bitwarden through the env map, so run Ansible through `just`.
 
 - `hypervisors` (pxmx01–05, grunt; static in `inventory/hosts.yml`) → `hypervisors.yml` via `just tune-hypervisors [limit]`, observability only (Debian `prometheus-node-exporter`, `rsyslog` forwarding the journal + `/var/log/pve-firewall.log` to Alloy's syslog listener on obs02, Ceph mgr Prometheus module). Debian packages only, no PVE config touched. Kept out of `just bootstrap` because each node's `ansible` user (key login, passwordless sudo; `sudo` isn't installed on PVE by default) is created by hand.
-- `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources`. Not provisioned: the checkout, `.env` and the SSH key for pushes (forward the workstation's agent)
+- `bootstrap` (blade02 only) → node_exporter, alloy, garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources`. Not provisioned: the checkout, `.env` and the SSH key for pushes (forward the workstation's agent)
 
 ### Lab VMs
 
@@ -203,7 +199,7 @@ Coder workspaces fetch packages through `aptcache01` (apt-cacher-ng, port 3142,
 packages. It also runs Zot (`:5000`), the pull-through registry cache bootc VMs try first. The apt
 proxy is an allowlist: plain-HTTP repos only via its Remap rules, HTTPS repos only by tunnel to the
 hosts in `acng_passthrough_hosts` (`tofu/lab/aptcache01.tf`); a new HTTPS repo for workspaces needs
-its host there. blade02 is exempt (`apt_proxy_host: ""` for the `bootstrap` group).
+its host there. Nothing Ansible manages uses it (blade02 fetches packages directly).
 
 ### Platform topology
 

@@ -142,7 +142,7 @@ secrets-to-bitwarden *args:
 
 # ── Inventory ──────────────────────────────────────────────────────────────────
 
-# List hosts visible via the dynamic inventory.
+# List the inventory's hosts (blade02 and the Proxmox nodes).
 _inventory-list:
     cd ansible && {{bw}} ansible-inventory --list | jq 'keys'
 

@@ -1,26 +1,15 @@
 ---
-# site.yml — what Ansible still manages after the bootc migration (every VM is a bootc VM in
-# tofu/lab, configured by Tofu's push and excluded from this inventory): blade02, the
-# bootstrap/DR node. The Proxmox nodes have their own playbook, hypervisors.yml.
-#
-# Limit to a host or group at the CLI: ansible-playbook site.yml -l <host-or-group>
+# site.yml — blade02, the bootstrap/DR node: the one machine Tofu can't create (its Garage
+# holds Tofu's state). Every VM is a bootc VM in tofu/lab, configured by Tofu's push; the
+# Proxmox nodes have their own playbook, hypervisors.yml.
 
-# Proxmox nodes are in the inventory (hypervisors group) but never get the
-# baseline; they have their own playbook, hypervisors.yml.
-- name: OS baseline + observability agents — all hosts
-  hosts: all:!hypervisors
-  become: true
-  gather_facts: true
-  roles:
-    - os_baseline
-    - node_exporter
-    - alloy
-
-- name: Garage — bootstrap node
+- name: blade02 — Garage, DR tooling, observability agents
   hosts: bootstrap
   become: true
   gather_facts: true
   roles:
+    - node_exporter
+    - alloy
     - garage
     - tofu_state_backup
     - bootc_disk_mirror

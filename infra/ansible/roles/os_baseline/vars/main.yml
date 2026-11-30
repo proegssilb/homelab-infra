@@ -1,2 +1,0 @@
----
-is_lxc: "{{ proxmox_vmtype | default('lxc') == 'lxc' }}"
