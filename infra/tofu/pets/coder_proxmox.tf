@@ -2,60 +2,15 @@
 #
 # Fence: coder@pve has VM rights only inside the "coder" pool, so it can never
 # touch a lab VM. Workspace VMIDs are kept in 1000–1999 by the Coder template
-# (ansible/roles/coder/files/coder-templates/proxmox-vm), not by Proxmox — PVE ACLs
-# cannot express a VMID range.
+# (tofu/lab/files/coder/proxmox-vm), not by Proxmox — PVE ACLs cannot express a VMID range.
 #
-# The password must match coder_proxmox_password in ansible host_vars/coder.yml
-# (same pattern as oidc_client_secrets).
+# The password is Bitwarden pets/coder_proxmox_password; the coder VM reads the same value
+# (coder/coder_proxmox_password, tofu/lab/coder.tf).
 
-# ── Agents VNet ────────────────────────────────────────────────────────────────
-# VLAN 30 (the UniFi "Agents" network) as an SDN VNet on every node's vmbr0, so
-# coder@pve's SDN.Use can be granted on this VNet alone: Coder then cannot put
-# a workspace on any other VLAN, or untagged, even with its own credentials.
-# isolate_ports: guests on the same node's VNet bridge can't talk to each other
-# at L2 (they only reach the uplink). Workspaces on different nodes still meet
-# on the switch; the per-VM firewall in the Coder template covers that.
-#
-# Applying SDN regenerates the SDN part of each node's network config and runs
-# ifreload there.
-
-resource "proxmox_sdn_zone_vlan" "coder" {
-  id     = "coder"
-  bridge = "vmbr0"
-}
-
-resource "proxmox_sdn_vnet" "agents" {
-  id            = "agents"
-  zone          = proxmox_sdn_zone_vlan.coder.id
-  alias         = "Coder workspaces (UniFi Agents VLAN)"
-  tag           = 30
-  isolate_ports = true
-}
-
-# VLAN 31 (UniFi "AgentSvc", in the Agents zone, DHCP on): support services
-# for the workspaces (egress proxy, package caches, credential broker). Its own
-# VLAN so workspaces reach these VMs only through explicit UniFi allows, and
-# inside the Agents zone so a compromised support VM is no better a foothold
-# into Lab than a workspace is (see agentsvc.tf).
-#
-# Reserved for IaC: coder@pve gets NO grant here (see coder_acls below, and
-# keep it that way), so a compromised Coder server cannot plant a VM next to
-# the support services. Only tofu, with the admin token, attaches NICs to it.
-resource "proxmox_sdn_vnet" "agentsvc" {
-  id            = "agentsvc"
-  zone          = proxmox_sdn_zone_vlan.coder.id
-  alias         = "Agent support services (UniFi AgentSvc VLAN)"
-  tag           = 31
-  isolate_ports = true
-}
-
-resource "proxmox_sdn_applier" "coder" {
-  depends_on = [proxmox_sdn_zone_vlan.coder, proxmox_sdn_vnet.agents, proxmox_sdn_vnet.agentsvc]
-
-  lifecycle {
-    replace_triggered_by = [proxmox_sdn_zone_vlan.coder, proxmox_sdn_vnet.agents, proxmox_sdn_vnet.agentsvc]
-  }
-}
+# ── SDN ────────────────────────────────────────────────────────────────────────
+# The `coder` SDN zone and its VNets (agents, agentsvc) live in tofu/lab/sdn.tf since Phase 5
+# (lab is applied first in `just bootstrap`, and egress01 there sits on agentsvc); this file
+# names them by id.
 
 # ── Workspace clone source ─────────────────────────────────────────────────────
 # Coder clones workspaces from this, not from the lab template: cloning checks
@@ -86,12 +41,10 @@ resource "proxmox_virtual_environment_vm" "coder_template" {
   }
 
   network_device {
-    bridge   = proxmox_sdn_vnet.agents.id
+    bridge   = "agents" # SDN VNet (tofu/lab/sdn.tf; lab is applied first)
     model    = "virtio"
     firewall = true
   }
-
-  depends_on = [proxmox_sdn_applier.coder]
 }
 
 resource "proxmox_virtual_environment_pool" "coder" {
@@ -154,7 +107,7 @@ locals {
     # The only network coder@pve may attach a NIC to (no vmbr0, no other VLAN,
     # and in particular not agentsvc). Never grant on /sdn/zones/coder itself:
     # with propagate it would cover agentsvc too.
-    agents_vnet = { path = "/sdn/zones/${proxmox_sdn_zone_vlan.coder.id}/${proxmox_sdn_vnet.agents.id}", role = proxmox_virtual_environment_role.coder_resources.role_id }
+    agents_vnet = { path = "/sdn/zones/coder/agents", role = proxmox_virtual_environment_role.coder_resources.role_id }
   }
 }
 

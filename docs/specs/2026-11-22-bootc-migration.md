@@ -620,6 +620,17 @@ created after the first push).
     for JSON spacing); new UI cookie key (Bitwarden `agentgateway_app/oidc_cookie_secret`, UI
     sessions logged out once). MCP outage 01:56–02:01Z. The ollama VM's Proxmox firewall now
     names `.119` (`mcpgw.<lab zone>`); `.164`'s reservation is off.
+  - Step 3 (2026-11-30), **egress01**: rebuilt fresh (nothing to keep: no CA, the allowlist is in
+    git) on the agentsvc VNet at `.117` of AgentSvc (lab tfvar `agentsvc_network`; AgentSvc's
+    DHCP pool shrunk to `.20–.99`). The SDN zone `coder` and both VNets moved from pets to
+    `tofu/lab/sdn.tf` (pets `removed` without destroy, lab import; a fresh applier), so bootstrap
+    builds the VNet before egress01. mitmproxy as a Quadlet, chrony from the base image with a
+    pushed `/etc/chrony.conf`. Workspace egress/NTP outage 02:14–02:17Z. The Coder template now
+    names `egress01.<lab zone>`; workspaces built from older versions ask for
+    `egress01.<domain>`, a UniFi A record to the new address until they've all been updated
+    (remove it in Phase 6). UniFi "Lab: blade02 -> AgentSvc SSH" lets the DR node push there.
+    The lab zone isn't under `<domain>`, so the template's NO_PROXY doesn't cover it; nothing a
+    workspace reaches over HTTP lives there today (apt uses its own proxy setting).
 
 **6. Cleanup**: delete retired Ansible roles and vault files, remove the LXC module and
 templates 901/902, rewrite CLAUDE.md's architecture section.

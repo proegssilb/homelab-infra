@@ -105,6 +105,17 @@ variable "coder_workspace_nodes" {
   })
 }
 
+variable "agentsvc_network" {
+  description = "The agent support services' network (UniFi AgentSvc, VLAN 31) for egress01: subnet (VMID = host part), gateway, DNS servers and the DHCP pool's first/last host numbers, as var.network."
+  type = object({
+    subnet      = string
+    gateway     = string
+    dns_servers = list(string)
+    dhcp_first  = number
+    dhcp_last   = number
+  })
+}
+
 variable "agents_cidr" {
   description = "Coder workspace subnet (UniFi Agents, VLAN 30), e.g. 10.0.30.0/24: Coder SSHes into it, and egress01 serves it."
   type        = string

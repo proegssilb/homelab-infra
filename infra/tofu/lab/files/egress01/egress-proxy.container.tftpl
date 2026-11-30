@@ -1,0 +1,35 @@
+# Quadlet: the egress proxy for Coder workspaces (mitmproxy). Logging only: every host is passed
+# through untouched (--ignore-hosts '.*': no TLS interception, so no CA in workspaces and the
+# proxy never sees decrypted traffic). One journal line per destination with the client's
+# address, shipped to Loki ({host="egress01"}, SYSLOG_IDENTIFIER egress-proxy).
+# block_global=false: mitmproxy otherwise refuses clients from non-local addresses. Who may
+# connect is decided by egress01's VM firewall (workspace subnet only, tofu/lab/egress01.tf)
+# and UniFi.
+[Unit]
+Description=Egress proxy (mitmproxy) for Coder workspaces
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=egress-proxy
+Image=${image}
+PublishPort=8080:8080
+Volume=/etc/egress-proxy:/addons:ro,z
+# Without a TTY Python block-buffers stdout, so log lines would reach the journal only in
+# batches or when the container stops.
+Environment=PYTHONUNBUFFERED=1
+LogDriver=journald
+LogOpt=tag=egress-proxy
+# The destination allowlist runs before block_private.py (which replaces the hostname with the
+# vetted IP); block_private refuses every non-public destination (lab services egress01 can
+# reach) in both allowlist modes.
+Exec=mitmdump --mode regular@8080 --ignore-hosts '.*' --set block_global=false -s /addons/allowlist.py --set egress_allowlist=/addons/allowlist.txt --set egress_allowlist_mode=${mode} -s /addons/block_private.py
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

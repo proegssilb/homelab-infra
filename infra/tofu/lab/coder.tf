@@ -40,10 +40,10 @@ locals {
     agents_cidr            = var.agents_cidr
     forgejo_ssh_url_prefix = "ssh://git@code.${var.domain}:2222/"
     forgejo_web_url_prefix = "https://code.${var.domain}/"
-    egress_proxy_url       = "http://egress01.${var.domain}:8080"
+    egress_proxy_url       = "http://egress01.${var.zone}:8080"
     no_proxy               = join(",", ["localhost", "127.0.0.1", "::1", var.domain, ".${var.domain}"])
     apt_proxy_url          = "http://aptcache01.${var.zone}:3142"
-    ntp_server             = "egress01.${var.domain}"
+    ntp_server             = "egress01.${var.zone}"
     llm_base_url           = "https://mcp.${var.domain}/llm/v1"
   }
 }

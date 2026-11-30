@@ -43,3 +43,12 @@ agents_cidr = "10.0.30.0/24"
 
 # Where Coder clones workspaces from (coder-template's node) and may place them.
 coder_workspace_nodes = { template_node = "pve01", nodes = ["pve01", "pve02"] }
+
+# The agent support services' network (UniFi AgentSvc, VLAN 31): egress01 (egress01.tf).
+agentsvc_network = {
+  subnet      = "10.0.31.0/24"
+  gateway     = "10.0.31.1"
+  dns_servers = ["10.0.31.1"]
+  dhcp_first  = 20
+  dhcp_last   = 99
+}

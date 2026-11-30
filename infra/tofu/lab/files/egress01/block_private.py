@@ -12,7 +12,7 @@ vetted address so a second DNS answer can't swap in a private one (DNS
 rebinding). TLS is untouched: passthrough flows keep the client's SNI, and
 plain HTTP keeps its Host header.
 
-Managed by Ansible (egress_proxy role).
+Pushed by Tofu (tofu/lab/egress01.tf).
 """
 
 import asyncio

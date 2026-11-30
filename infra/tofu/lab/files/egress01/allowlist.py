@@ -17,7 +17,7 @@ Must load before block_private.py: that addon rewrites the server address to
 the vetted IP, after which the hostname is gone. Non-public destinations are
 refused by block_private.py regardless of this list.
 
-Managed by Ansible (egress_proxy role).
+Pushed by Tofu (tofu/lab/egress01.tf).
 """
 
 import logging

@@ -1,0 +1,14 @@
+# chrony on egress01 (tofu/lab/egress01.tf): Fedora's defaults, plus serving time to the Coder
+# workspaces, which have no internet NTP.
+pool 2.fedora.pool.ntp.org iburst
+sourcedir /run/chrony-dhcp
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+ntsdumpdir /var/lib/chrony
+leapseclist /usr/share/zoneinfo/leap-seconds.list
+logdir /var/log/chrony
+
+%{ for net in allow ~}
+allow ${net}
+%{ endfor ~}
