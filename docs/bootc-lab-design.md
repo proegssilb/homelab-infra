@@ -148,9 +148,11 @@ there: the operator brings them through Bitwarden.
   Assistant's DHCP discovery needs `AddCapability=NET_RAW`), pods share ports (authentik's server and
   worker can't be one pod), a bind mount nested in a read-only one needs its mountpoint to exist,
   and no `/etc/localtime` on bootc (use `TZ=`).
-- **Registries**: a pull-through mirror's error isn't a reason for podman to fall back to the
-  upstream; Zot returned 503 for a large ghcr manifest
-  (`CONTAINERS_REGISTRIES_CONF=/dev/null` for that pull).
+- **Registries**: Zot (since v2.1.22) refuses Docker schema-2 manifests unless `http.compat` has
+  `docker2s2`; without it, every Docker-format image silently skipped the cache. podman picks a
+  source by the top-level manifest only, so an image whose OCI index Zot served but whose
+  Docker-format platform manifest it refused (503) failed the pull instead of falling back to the
+  upstream. runner01 keeps a `CONTAINERS_REGISTRIES_CONF=/dev/null` retry for mixed-format images.
 - **CI**: the automatic Actions token can't push packages (owner `PACKAGE_TOKEN`); build and push
   in one `buildx --push` (a separate push dies on proxy01's idle keep-alive); bootc-image-builder
   needs `--cgroupns=host`; buildx's default driver needs Docker's daemon (a `docker-container`

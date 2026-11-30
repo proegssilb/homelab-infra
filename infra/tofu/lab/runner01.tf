@@ -78,8 +78,10 @@ module "runner" {
     "systemctl enable binfmt-qemu.service && (systemctl start binfmt-qemu.service || echo 'warning: binfmt registration failed')",
     # Pre-pull the job image: it is several GB, and the first job would otherwise spend its
     # timeout downloading it. Pinned by digest, so present means current.
-    # Straight from the upstream registry when the pull-through cache fails it (Zot on aptcache01
-    # couldn't serve this image's platform manifest, 2026-11-30, and podman doesn't fall back).
+    # Straight from the upstream registry when the pull-through cache fails it: podman picks a
+    # source by the top-level manifest only, so a mirror that answers the index but fails a
+    # platform manifest fails the pull (Zot did that for Docker-format manifests until
+    # `compat: docker2s2`, 2026-11-30). A cheap safety net for mixed-format images.
     "podman image exists ${local.runner_job_image} || podman pull -q ${local.runner_job_image} >/dev/null || CONTAINERS_REGISTRIES_CONF=/dev/null podman pull -q ${local.runner_job_image} >/dev/null",
   ]
 
