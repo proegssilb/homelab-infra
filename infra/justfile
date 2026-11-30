@@ -33,24 +33,14 @@ bootstrap:
     just cluster-up platform
     just cluster-up pets
 
-# Bring up all VMs in a named cluster/group.
+# Apply a state directory (VMs are configured by their image and Tofu's push, not Ansible).
 cluster-up cluster:
     just _tofu-init {{cluster}}
     cd tofu/{{cluster}} && {{bw}} tofu apply -auto-approve -parallelism=2
-    # bootc VMs (lab) are configured by their image and Tofu's push, not Ansible.
-    if [ "{{cluster}}" != lab ]; then just tune-all {{cluster}}; fi
 
 # ── Day 2 ──────────────────────────────────────────────────────────────────────
 
-# Rebuild a single node within a cluster.
-node-rebuild vm cluster:
-    cd tofu/{{cluster}} && {{bw}} tofu apply -auto-approve -target=module.vm["{{vm}}"]
-    just tune {{vm}}
-
-# Rebuild a lone VM (no join step).
-vm-rebuild vm state="pets":
-    cd tofu/{{state}} && {{bw}} tofu apply -auto-approve -target=module.vm["{{vm}}"]
-    just tune {{vm}}
+# A bootc VM's fresh OS keeps its data disks: scripts/reinstall-os.py VMID (docs/migrating-a-vm-to-bootc.md).
 
 # Time Proxmox start -> service answering on the persistent bench VM.
 # Needs `just cluster-up bench` first; see scripts/boot-bench.py.
@@ -65,11 +55,12 @@ docker-bench runs="5":
 
 # ── OS tuning ──────────────────────────────────────────────────────────────────
 
-# Run baseline OS tuning against a single host.
+# Ansible manages only blade02 (and the hypervisors' observability, below).
+# Run site.yml against a single host.
 tune host:
     cd ansible && {{bw}} ansible-playbook -l {{host}} site.yml
 
-# Run baseline OS tuning against all hosts in a group.
+# Run site.yml against a group.
 tune-all group:
     cd ansible && {{bw}} ansible-playbook -l {{group}} site.yml
 
@@ -94,14 +85,6 @@ plan state:
 destroy state:
     cd tofu/{{state}} && {{bw}} tofu destroy -parallelism=2
 
-# ── Database ───────────────────────────────────────────────────────────────────
-
-# Force-reset all app DB user passwords to current vault values.
-# Use when 'just tune pg01' doesn't fix a credential mismatch.
-# Prereq: roles must already exist — run 'just tune pg01' first if they don't.
-fix-db-passwords:
-    cd ansible && {{bw}} ansible-playbook fix-db-passwords.yml
-
 # ── Quality ────────────────────────────────────────────────────────────────────
 
 # Optional tooling for the advisory sections. ansible-lint must be installed
@@ -117,7 +100,7 @@ lint:
     rc=0
 
     echo "── tofu validate ─────────────────────────────────────────────"
-    for d in platform pets bench; do
+    for d in lab platform pets bench; do
       # -backend=false keeps this offline; `just plan` re-inits the real
       # Garage backend on its next run, so nothing is left broken.
       if ( cd tofu/"$d" && tofu init -backend=false -input=false >/dev/null \
@@ -136,7 +119,7 @@ lint:
     echo "── tofu fmt (advisory) ───────────────────────────────────────"
     # *.tf only, never *.tfvars — those hold plaintext secrets and -diff
     # would print them straight to the terminal.
-    for d in platform pets bench; do
+    for d in lab platform pets bench; do
       ( cd tofu/"$d" && tofu fmt -check -diff -- *.tf ) || true
     done
 
@@ -157,24 +140,11 @@ lint:
     if [ "$rc" -ne 0 ]; then echo; echo "lint: FAILED"; else echo; echo "lint: ok"; fi
     exit "$rc"
 
-# Idempotent: vars already holding real ciphertext are never rotated, so this
-# is safe to rerun. Run after adding new wiring, before the first bootstrap.
-#
-# Generate + vault-encrypt every REPLACE_ME secret stub in the inventory.
-fill-vault-stubs:
-    ./scripts/fill-vault-stubs.py
-
 # ── Bitwarden ──────────────────────────────────────────────────────────────────
 
-# Lock the vault now instead of waiting for the 15-minute timeout.
+# Lock Bitwarden now instead of waiting for the 15-minute timeout.
 bw-lock:
     ./scripts/bw-run --lock
-
-# Copy every ansible-vault value into Bitwarden (names printed, never values).
-# The vault stays authoritative for Ansible until Phase 6 of the bootc
-# migration; re-run after rotating a vaulted secret.
-vault-to-bitwarden *args:
-    ./scripts/bw-run --reason "copy ansible-vault values into Bitwarden" -- ./scripts/vault-to-bitwarden.py {{args}}
 
 # Copy Tofu's secrets (.env keys in secrets.env.map, sensitive tfvars) into
 # Bitwarden. `just secrets-to-bitwarden --check` lists any still left in files.

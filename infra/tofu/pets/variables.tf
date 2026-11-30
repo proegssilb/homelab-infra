@@ -21,22 +21,6 @@ variable "datastore" {
   default     = "local-lvm"
 }
 
-variable "lxc_template_file_id" {
-  description = "Proxmox storage path to the LXC template, e.g. local:vztmpl/debian-13-standard_13.0-1_amd64.tar.zst"
-  type        = string
-}
-
-variable "ansible_user" {
-  description = "Username created via cloud-init for Ansible access."
-  type        = string
-  default     = "ansible"
-}
-
-variable "ansible_ssh_key" {
-  description = "SSH public key injected via cloud-init for the ansible user."
-  type        = string
-}
-
 variable "domain" {
   description = "Base domain for OIDC redirect URIs and application launch URLs (e.g. i.example.com)."
   type        = string
@@ -48,8 +32,7 @@ variable "oidc_client_secrets" {
   sensitive   = true
 }
 
-# ── Agent support services (agentsvc.tf) ───────────────────────────────────────
-# Site-specific addresses; set them in terraform.tfvars.
+
 
 variable "coder_proxmox_password" {
   description = "Password for coder@pve (Coder's workspace provisioner). Set via TF_VAR_coder_proxmox_password in .env; the coder VM reads the same Bitwarden item (coder/coder_proxmox_password, tofu/lab/coder.tf)."

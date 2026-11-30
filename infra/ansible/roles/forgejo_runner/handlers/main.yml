@@ -1,5 +1,0 @@
----
-- name: Restart forgejo-runner
-  community.docker.docker_compose_v2:
-    project_src: "{{ forgejo_runner_data_dir }}"
-    state: restarted

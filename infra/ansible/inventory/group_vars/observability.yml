@@ -1,3 +1,0 @@
----
-loki_url: "http://obs02.{{ lab_dns_zone }}:3100"
-prometheus_url: "http://obs01.{{ lab_dns_zone }}:9090"

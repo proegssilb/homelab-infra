@@ -1,4 +1,11 @@
 ---
+- name: Require the RPC secret
+  ansible.builtin.assert:
+    that: garage_rpc_secret | default('') | length >= 32
+    fail_msg: "garage_rpc_secret is empty: run through just (bw-run maps GARAGE_RPC_SECRET from Bitwarden blade02/garage_rpc_secret)."
+    quiet: true
+  no_log: true
+
 # Everything below except the final enable/start task is gated on
 # `garage_data_disk is defined` — that var is only set for new-style Garage
 # hosts (e.g. garage-apps). blade02 (bootstrap group) was configured by hand

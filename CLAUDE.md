@@ -41,11 +41,10 @@ include whatever overhead the IaC produces.
 
 ### Environment setup
 
-Before running any command, source the env file and set the vault password:
+Before running any command, source the env file:
 
 ```bash
 source .env                                         # from repo root
-export ANSIBLE_VAULT_PASSWORD_FILE=infra/ansible/.vault-password
 ```
 
 The `.env` file (gitignored) holds URLs and other non-secret settings (endpoints, `GARAGE_ENDPOINT`).
@@ -56,19 +55,19 @@ prompt when there's no display) and keeps the vault unlocked for 15 minutes afte
 (kernel keyring, `BW_RUN_TIMEOUT`). `just bw-lock` locks it at once. `secrets.env.map` lists
 env var → item name only (folder `homelab`).
 
-**Agents must never read secret values**: don't `cat`/`grep`/`head` `.env`, vault plaintext or
+**Agents must never read secret values**: don't `cat`/`grep`/`head` `.env` or
 `bw get` output. `*.tfvars` may be read (allowed by the user, 2026-11-28): they hold no secrets, since
 every sensitive Tofu variable comes only from Bitwarden (`secrets.env.map`, `TF_VAR_*`). Never put a
-secret in a tfvars file. The scripts that move secrets (`vault-to-bitwarden.py`,
-`secrets-to-bitwarden.py`) print item names only; use their `--dry-run` / `--check` modes.
+secret in a tfvars file. `secrets-to-bitwarden.py` (moves secrets into Bitwarden) prints item names only; use its
+`--dry-run` / `--check` modes.
 
-### Encrypting a new secret
+### Adding a new secret
 
-```bash
-ansible-vault encrypt_string '<value>' --name key_name
-```
-
-Paste the output into the relevant `host_vars/` or `group_vars/` file.
+A random one goes straight into Bitwarden without being shown:
+`scripts/bw-run -- scripts/bw-generate.py <scope>/<name>` (`--hex`, `--bytes N`). A given one (an API
+key, a client secret) is added in Bitwarden by hand. Then name it where it's used: a bootc VM's push
+(`secrets` in its `tofu/lab/<vm>.tf`), or an env var in `infra/secrets.env.map` for Tofu
+(`TF_VAR_*`) and blade02's Ansible (read with `lookup('ansible.builtin.env', ...)`).
 
 ### Git remotes
 
@@ -126,7 +125,7 @@ Roles apply to groups, not individual hosts. Key assignments:
 - `apt_cache` (aptcache01) → os_baseline, apt_cache — first play, ahead of `all`
 - `all:!hypervisors` → os_baseline, node_exporter, alloy
 - `hypervisors` (pxmx01–05, grunt; static in `inventory/hosts.yml`) → **not in site.yml**: `hypervisors.yml` via `just tune-hypervisors [limit]`, observability only (Debian `prometheus-node-exporter`, `rsyslog` forwarding the journal + `/var/log/pve-firewall.log` to Alloy's syslog listener on obs02, Ceph mgr Prometheus module). Debian packages only, no PVE config touched. Kept out of `just bootstrap` because each node's `ansible` user (key login, passwordless sudo; `sudo` isn't installed on PVE by default) is created by hand.
-- `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources` (and pets' `agentsvc_admin_sources`). Not provisioned: the checkout, `.env`, `.vault-password` and the SSH key for pushes (forward the workstation's agent)
+- `bootstrap` (blade02 only) → garage, tofu_state_backup (off until `tofu_state_backup_enabled`; needs the backup NAS export), bootc_disk_mirror, iac_tools (just, OpenTofu, Ansible, the Bitwarden CLI on Node, keyutils: the `.tool-versions` pins, arm64 downloads checked against upstream checksums, under `/opt/iac-tools`), so blade02 can run every `just` recipe in DR. Its address is in lab `admin_sources` (and pets' `agentsvc_admin_sources`). Not provisioned: the checkout, `.env` and the SSH key for pushes (forward the workstation's agent)
 - proxy01 (VM 200) is a **bootc VM** since Phase 3 (`tofu/lab/proxy.tf`; the `proxy` play and its roles `certbot`/`nginx_reverse_proxy` are unused): nginx and certbot from public images (never one from `code.<domain>`, which it serves), the wildcard certificate by Cloudflare DNS-01 (issued on the push, renewed by a timer; a fresh OS issues a new one). Vhosts: `tofu/lab/files/proxy/vhosts_*.yml` (placeholders `{{ homelab_domain }}`/`{{ lab_dns_zone }}`), rendered by Tofu, probed by obs01 and listed by homepage (its role `include_vars` them). Clients find it as `proxy.<domain>` (UniFi A record to `.200`; the vhost names are CNAMEs to it) and five UniFi policies pin `.200`. Single instance with HA restart, by decision (2026-11-29): a standby pair isn't worth keepalived's split-brain/flapping risk for ~46 s per update reboot; `for_each` keeps the door open (findings in the spec)
 - obs01 (VM 210) is a **bootc VM** since Phase 3 (`tofu/lab/obs01.tf`; `obs_prometheus` and its roles are unused): Prometheus, Alertmanager, blackbox, snmp, graphite and unpoller as Quadlets. Scrape inputs the Ansible role took from the inventory are read by Tofu: `inventory/hosts.yml` (hypervisors, bootstrap) and proxy01's vhost lists (blackbox probes, `group_vars/proxy/vhosts_*.yml`). snmp_exporter polls the two UPS network cards on the Management VLAN over SNMPv3, job `ups`; their addresses, per-card MIB module and the credentials are Bitwarden items (`obs_prometheus/...`), the SNMPv3 user is set by hand on each card, and UniFi "Lab: obs01 -> UPS cards SNMP" allows only obs01 -> the two card addresses on UDP 161. Alert rules: `tofu/lab/files/prometheus/rules/`; the push checks them and the configs with promtool/amtool before restarting anything. `fire.yml` = severity=critical, "needs a human, won't fix itself"; keep that bar. Alertmanager routes critical to the `fire` receiver, which posts to Discord (webhook: Bitwarden `obs_prometheus/alertmanager_discord_webhook_url`), and everything else to `null`
 - upsmon01 (VM 213, pinned to pxmx01, no HA) is a **bootc VM** since Phase 3 (`tofu/lab/upsmon01.tf`; `roles/ups_usb` is unused): the UPS plugged into pxmx01 by USB, passed through by the cluster USB mapping in `tofu/platform/ups_usb.tf`; NUT (`images/apps/nut`, Debian's) reads it with `usbhid-ups` (Debian's NUT has no USB-capable build of this UPS's Modbus driver, and the UPS's firmware has no Modbus option anyway, so no load/voltage/temperature from it), as the unprivileged `nut` user thanks to a pushed udev rule; upsd on localhost only, no upsmon, so nothing shuts down on low battery; nut_exporter on :9199 is scraped by obs01 as job `ups_nut`, instance `ups-pxmx01`, and the UPS rules cover its `network_ups_tools_*` metrics
@@ -313,12 +312,8 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
 
 ### Secrets
 
-All secrets use ansible-vault AES256 encryption. Vault-encrypted values live inline in `host_vars/` and `group_vars/` files. The vault password file (`.vault-password`) is gitignored. The repo is public — nothing sensitive is committed in plaintext.
-
-**Bitwarden copy (bootc migration, until Phase 6)**: every vaulted value is also an item in
-Bitwarden folder `homelab`, named `<scope>/<var>` (`obs_prometheus/alertmanager_discord_webhook_url`,
-`blade02/garage_rpc_secret`; list entries add `/<index>/<key>`). The vault stays authoritative
-for Ansible; bootc VMs read Bitwarden once they migrate. After adding or rotating a vaulted
-secret, run `just vault-to-bitwarden` (it reports `exists-DIFFERENT` by name; add
-`--update <name>` to overwrite). Tofu's secrets live only in Bitwarden (`env/<NAME>`,
-`<state>/<var>`).
+Every secret is an item in Bitwarden folder `homelab`, named `<scope>/<var>`
+(`obs_prometheus/alertmanager_discord_webhook_url`, `blade02/garage_rpc_secret`, `env/<NAME>` for
+Tofu's env vars, `<state>/<var>`). There's no ansible-vault since Phase 6. The repo is public: nothing
+sensitive is committed, and values never reach Tofu state, cloud-init or the logs (bootc VMs get them
+on stdin during the push).

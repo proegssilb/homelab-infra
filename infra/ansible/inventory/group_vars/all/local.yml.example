@@ -3,16 +3,8 @@
 # local.yml is gitignored — never commit it.
 
 # Base domain for all homelab services (e.g. home.example.com).
-# Referenced by proxy vhosts, app configs, pg01 NFS backup target, and more.
+# Referenced by the bootstrap node's roles (bootc_disk_mirror) and the hypervisors' observability.
 homelab_domain: home.example.com
-
-# Subnet of the Coder workspace network (UniFi "Agents" VLAN, no DHCP there).
-# Workspaces get static IPs from it, derived from their VMID (coder role).
-coder_agents_cidr: 10.0.30.0/24
-
-# Subnet of the agent support services network (UniFi "AgentSvc" VLAN, DHCP).
-# proxy01 refuses it on every vhost except the ones workspaces need.
-agentsvc_cidr: 10.0.31.0/24
 
 # Tofu-managed DNS zone for bootc VMs (dns01; tofu/lab var.zone), e.g. l.example.com.
 lab_dns_zone: l.example.com

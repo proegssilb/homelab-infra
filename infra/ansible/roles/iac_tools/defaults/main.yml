@@ -5,7 +5,7 @@
 # bump them together. Every download is checked against the upstream checksum below.
 # Installed under /opt/iac-tools/<tool>-<version>, linked into /usr/local/bin.
 #
-# Not installed here: the checkout, .env and the vault password file (the user's), and the SSH
+# Not installed here: the checkout and .env (the user's; secrets come from Bitwarden), and the SSH
 # key for pushes (forward the workstation's agent, or put the admin key on blade02 by hand).
 
 iac_tools_dir: /opt/iac-tools

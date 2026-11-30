@@ -1,35 +1,11 @@
-# platform — 2xx VMID range
+# platform — cluster-wide Proxmox settings
 #
-# Platform / infrastructure VMs. Add entries to locals.vms as needed.
-# Optional per-VM keys:
-#   cores      — vCPU count (default 2)
-#   memory     — MiB RAM (default 4096)
-#   tags       — Proxmox tags list (default ["platform"])
-#   node       — Proxmox node name (default: var.proxmox_node)
-#   data_disks — list of {size (GiB), datastore} for extra disks beyond the root (default [])
-#   backup     — assign to the ha-prod/la-prod pool for backups (default false); pool picked by the "ha" key
+# Every platform VM moved to tofu/lab as a bootc VM (pg01 last, Phase 4). What's left:
+# the UPS USB mapping (ups_usb.tf), the cluster firewall (proxmox_firewall.tf) and
+# the metrics server (proxmox_metrics.tf).
 
-locals {
-  # proxy01 (200) moved to tofu/lab as a bootc VM (Phase 3); no LXCs left here.
-  lxcs = {}
-
-  vms = {
-    # Observability stack — Prometheus + Alertmanager + Loki + Grafana
-
-    # Identity provider — Authentik
-
-    # pg01 (221) moved to tofu/lab as a bootc VM (Phase 4, step 10).
-
-    # aptcache01 (230), upsmon01 (213) and garage-apps (222) moved to tofu/lab as bootc VMs (Phase 3).
-    # upsmon01's USB mapping stays here (ups_usb.tf); tofu/lab refers to it by name.
-  }
-}
-
-# Backup pools. VMs/LXCs holding real user data (see the "backup" key on each
-# entry above) are assigned to one of these so they're covered by whatever
-# backup job targets the pool. "ha-prod" for anything with an HA rule,
-# "la-prod" for everything else that still needs backups. The pools themselves
-# live in tofu/lab (applied first by `just bootstrap`); this state only forgets them.
+# The backup pools live in tofu/lab (applied first by `just bootstrap`); this
+# state only forgets them.
 removed {
   from = proxmox_virtual_environment_pool.ha_prod
   lifecycle {
@@ -42,60 +18,4 @@ removed {
   lifecycle {
     destroy = false
   }
-}
-
-module "lxc" {
-  for_each = local.lxcs
-  source   = "../modules/lxc"
-
-  name             = each.key
-  vmid             = each.value.vmid
-  node_name        = each.value.node
-  template_file_id = var.lxc_template_file_id
-  datastore        = var.datastore
-  cores            = each.value.cores
-  memory           = each.value.memory
-  privileged       = each.value.privileged
-  tags             = each.value.tags
-  ansible_ssh_key  = var.ansible_ssh_key
-  pool_id          = try(each.value.backup, false) ? (try(each.value.ha, false) ? "ha-prod" : "la-prod") : null
-
-}
-
-resource "proxmox_haresource" "lxc" {
-  for_each    = { for k, v in local.lxcs : k => v if try(v.ha, false) }
-  resource_id = "ct:${module.lxc[each.key].vmid}"
-  state       = "started"
-  depends_on  = [module.lxc]
-}
-
-resource "proxmox_haresource" "vm" {
-  for_each    = { for k, v in local.vms : k => v if try(v.ha, false) }
-  resource_id = "vm:${module.vm[each.key].vmid}"
-  state       = "started"
-  depends_on  = [module.vm]
-}
-
-module "vm" {
-  for_each = local.vms
-  source   = "../modules/vm"
-
-  name          = each.key
-  vmid          = each.value.vmid
-  node_name     = lookup(each.value, "node", var.proxmox_node)
-  template_id   = var.template_id
-  template_node = var.template_node
-  datastore     = var.datastore
-
-  cores  = lookup(each.value, "cores", 2)
-  memory = lookup(each.value, "memory", 4096)
-
-  data_disks   = try(each.value.data_disks, [])
-  usb_mappings = try(each.value.usb_mappings, [])
-
-  ansible_user    = var.ansible_user
-  ansible_ssh_key = var.ansible_ssh_key
-
-  tags    = lookup(each.value, "tags", ["platform"])
-  pool_id = try(each.value.backup, false) ? (try(each.value.ha, false) ? "ha-prod" : "la-prod") : null
 }
