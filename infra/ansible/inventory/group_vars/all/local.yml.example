@@ -6,5 +6,5 @@
 # Referenced by the bootstrap node's roles (bootc_disk_mirror) and the hypervisors' observability.
 homelab_domain: home.example.com
 
-# Tofu-managed DNS zone for bootc VMs (dns01; tofu/lab var.zone), e.g. l.example.com.
+# Tofu-managed DNS zone for bootc VMs (dns01; tofu var.zone), e.g. l.example.com.
 lab_dns_zone: l.example.com

@@ -1,0 +1,33 @@
+# Quadlet: nginx reverse proxy (tofu/proxy.tf). Host network: it listens on 80/443, the
+# deploy-key proxy port and the stream ports on every address of the VM.
+[Unit]
+Description=nginx reverse proxy
+Wants=network-online.target
+After=network-online.target
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=nginx
+Image=${image}
+Network=host
+# The master binds the low ports, then drops to the nginx user for the workers.
+DropCapability=ALL
+AddCapability=NET_BIND_SERVICE CHOWN SETUID SETGID
+NoNewPrivileges=true
+# The image's entrypoint scripts find nothing to do here (no templates, no default.conf).
+Environment=NGINX_ENTRYPOINT_QUIET_LOGS=1
+Volume=/etc/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+Volume=/etc/nginx/conf.d:/etc/nginx/conf.d:ro,Z
+Volume=/etc/nginx/secrets:/etc/nginx/secrets:ro,Z
+Volume=/etc/nginx/dynamic:/etc/nginx/dynamic:ro,Z
+# Shared with the certbot runs (:z, not :Z).
+Volume=/var/lib/letsencrypt:/etc/letsencrypt:ro,z
+
+[Service]
+Restart=always
+RestartSec=10s
+ExecReload=/usr/bin/podman exec nginx nginx -s reload
+
+[Install]
+WantedBy=multi-user.target

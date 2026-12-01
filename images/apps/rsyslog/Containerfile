@@ -1,4 +1,4 @@
-# rsyslog for obs02 (bootc VM, tofu/lab/obs02.tf): the netconsole relay. UniFi devices
+# rsyslog for obs02 (bootc VM, tofu/obs02.tf): the netconsole relay. UniFi devices
 # send kernel log lines as raw UDP text; rsyslog wraps them as RFC 5424 and forwards them
 # to Alloy's syslog listener on the same VM (Alloy's own "raw" format is experimental).
 # Debian's package, same as the old Debian VM. The config arrives from Tofu's push as a

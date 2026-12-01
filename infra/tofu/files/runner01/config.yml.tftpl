@@ -1,0 +1,46 @@
+# forgejo-runner config (tofu/runner01.tf). Rendered by Tofu with @UUID@ left in; the push
+# fills it in on the VM from the shared secret (the UUID is the secret's first 16 characters,
+# so it never goes through Tofu) and writes /var/lib/forgejo-runner/config.yml.
+# Reference: `forgejo-runner generate-config`
+log:
+  level: info
+  job_level: info
+
+runner:
+  capacity: ${capacity}
+  timeout: 3h
+  fetch_timeout: 5s
+  fetch_interval: 2s
+  # Reported to Forgejo on connect (the connection below declares none).
+  labels:
+%{ for label in labels ~}
+    - "${label}"
+%{ endfor ~}
+
+cache:
+  enabled: true
+  dir: /data/cache
+  host: "${cache_host}"
+  port: ${cache_port}
+
+container:
+  # Empty: a fresh network per job, so `services:` (Postgres) resolve by name.
+  network: ""
+  privileged: false
+  # Mounts this VM's podman socket into job containers (as /var/run/docker.sock).
+  docker_host: automount
+  valid_volumes: []
+  force_pull: false
+
+host:
+  workdir_parent: /data/host
+
+# Pre-registered with a shared secret: Forgejo got the same secret through
+# `forgejo-cli actions register`, and the UUID is derived from it the same way on both sides.
+# The token stays in a 0600 file.
+server:
+  connections:
+    forgejo:
+      url: "${instance_url}/"
+      uuid: "@UUID@"
+      token_url: "file:/data/token.txt"

@@ -124,7 +124,7 @@ def main() -> int:
     print(f"holder {holder} deleted")
     pvelib.start(node, a.vmid)
     print(f"VM {a.vmid} started")
-    print(f"next (tofu/lab): `removed` block for module.<vm>.proxmox_virtual_environment_vm.data, plan, apply")
+    print(f"next (tofu/): `removed` block for module.<vm>.proxmox_virtual_environment_vm.data, plan, apply")
     return 0
 
 

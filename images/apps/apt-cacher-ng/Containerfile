@@ -1,4 +1,4 @@
-# apt-cacher-ng for aptcache01 (bootc VM, tofu/lab/aptcache01.tf). Fedora has no
+# apt-cacher-ng for aptcache01 (bootc VM, tofu/aptcache01.tf). Fedora has no
 # package, so the app runs from Debian's. Config arrives from Tofu's push as
 # /etc/apt-cacher-ng/homelab.conf (bind mount); the cache is the VM's data disk.
 FROM docker.io/library/debian:trixie-slim

@@ -1,9 +1,9 @@
 # Build the app container images that bootc VMs run as Quadlets but nobody
 # publishes upstream (images/apps/<name>/Containerfile), e.g. apt-cacher-ng for
 # aptcache01. Pushed to the Forgejo registry as <host>/<owner>/<name>:
-#   release branch (RELEASE_BRANCH) -> :<sha12>   (what tofu/lab pins)
+#   release branch (RELEASE_BRANCH) -> :<sha12>   (what tofu/ pins)
 #   other branches                  -> :branch-<sha12>
-# Pins are bumped deliberately in tofu/lab; nothing tracks a moving tag.
+# Pins are bumped deliberately in tofu/; nothing tracks a moving tag.
 # Weekly rebuild picks up Debian security updates (bump the pin to take them).
 name: app-images
 

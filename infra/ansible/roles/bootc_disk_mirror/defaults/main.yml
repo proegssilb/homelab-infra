@@ -2,8 +2,8 @@
 # DR copy of the disks VMs are made from (docs/bootc-lab-design.md, "Disaster recovery"): a
 # rebuild from scratch creates the VMs before Forgejo (which hosts the disks) exists, or
 # with an empty Forgejo, so blade02 keeps the newest release disks in its Garage and serves
-# them anonymously over Garage's web endpoint. In DR, tofu/lab's install_disk_url and
-# tofu/pets' workspace_disk_url point there.
+# them anonymously over Garage's web endpoint. In DR, Tofu's install_disk_url and
+# Tofu's workspace_disk_url point there.
 bootc_disk_mirror_enabled: true
 
 # Forgejo generic packages with the disks: package -> file in each version. bootc-base-disk
@@ -22,10 +22,10 @@ bootc_disk_mirror_keep: 3
 bootc_disk_mirror_tofu_dir: "{{ playbook_dir }}/../tofu"
 bootc_disk_mirror_pinned:
   bootc-base-disk: >-
-    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/lab/main.tf')
+    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/main.tf')
        | regex_search('install_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
   workspace-base-disk: >-
-    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/pets/coder_proxmox.tf')
+    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/coder_proxmox.tf')
        | regex_search('workspace_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
 
 # Garage web serves a bucket by the request's Host header, so the bucket's global

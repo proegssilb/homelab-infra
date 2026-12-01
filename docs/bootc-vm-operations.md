@@ -1,6 +1,6 @@
 # Operating bootc VMs
 
-Day-2 procedures for the VMs in `tofu/lab` (`modules/bootc_vm`). Adding a VM: CLAUDE.md "Adding a
+Day-2 procedures for the VMs in `tofu/` (`modules/bootc_vm`). Adding a VM: CLAUDE.md "Adding a
 new VM". Why it's built this way: `docs/bootc-lab-design.md`.
 
 ## Data disks
@@ -37,9 +37,9 @@ Quadlets bind-mount it **without `:Z`**.
 `scripts/bw-run --env-map secrets.env.map -- scripts/reinstall-os.py <vmid>` (dry run; add `--yes`)
 swaps only the OS disk (`scsi1`) for a new import of the install disk, in place, and leaves every
 other drive alone. It refuses a VM with no data disk unless `--stateless`. Then re-push:
-`tofu -chdir=tofu/lab apply -replace=module.<vm>.terraform_data.push`.
+`tofu -chdir=tofu apply -replace=module.<vm>.terraform_data.push`.
 
-`tofu/lab`'s install disk (`install_disk_version` in `main.tf`) must be a release disk with
+The install disk (`install_disk_version` in `tofu/main.tf`) must be a release disk with
 everything the push relies on. Bumping it never rebuilds existing VMs (`ignore_changes` on
 `import_from`); a VM installed from an older disk updates itself from its channel.
 
@@ -55,7 +55,7 @@ a client that looks the name up first caches NXDOMAIN for the zone's negative TT
 On the VM (`ssh admin@<ip>`): `bootc status` tracks `bootc-base:<channel>`, greenboot `success`, the
 app's units active, no failed units, `/var/log/qemu-ga/ssh-host-key.pub` matches the host key. From
 outside: the name resolves through the gateway, the Prometheus target is up, the HA resource exists,
-`tofu plan` in `lab` is a no-op. After any change to mounts or data paths: reboot it and check again.
+`just plan` is a no-op. After any change to mounts or data paths: reboot it and check again.
 
 ## Retiring data
 

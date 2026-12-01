@@ -1,7 +1,7 @@
 # infra/justfile — public interface for homelab IaC operations.
 #
 # Requires: opentofu, ansible, just
-# All secrets via environment variables — see tofu/*/versions.tf for the list.
+# Secrets come from Bitwarden through secrets.env.map (names only there).
 #
 # Usage:
 #   just --list          show all public targets
@@ -16,10 +16,10 @@ bw := justfile_directory() + "/scripts/bw-run --env-map " + justfile_directory()
 
 # ── Internal helpers ───────────────────────────────────────────────────────────
 
-# Init a tofu state directory, injecting the Garage endpoint from the environment.
+# Init tofu/, injecting the Garage endpoint from the environment.
 # GARAGE_ENDPOINT must be set (e.g. http://blade02.home.domain:3900).
-_tofu-init state:
-    cd tofu/{{state}} && {{bw}} tofu init -backend-config="endpoint=${GARAGE_ENDPOINT}"
+_tofu-init:
+    cd tofu && {{bw}} tofu init -backend-config="endpoint=${GARAGE_ENDPOINT}"
 
 # ── Day 1 ──────────────────────────────────────────────────────────────────────
 
@@ -27,16 +27,16 @@ _tofu-init state:
 # safe to rerun against a partially-up lab.
 bootstrap:
     just garage
-    # bootc VMs, dns01 first among them; needs only Garage (state) and Forgejo's
-    # published install disk.
-    just cluster-up lab
-    just cluster-up platform
-    just cluster-up pets
+    # Everything else is one state: VMs (dns01 first among them), cluster settings,
+    # Coder's Proxmox objects and the Authentik apps (after the authentik VM's push).
+    # Needs only Garage (state) and Forgejo's published install disk (or blade02's
+    # DR copy: install_disk_url / workspace_disk_url).
+    just cluster-up
 
-# Apply a state directory (VMs are configured by their image and Tofu's push, not Ansible).
-cluster-up cluster:
-    just _tofu-init {{cluster}}
-    cd tofu/{{cluster}} && {{bw}} tofu apply -auto-approve -parallelism=2
+# Apply tofu/ (VMs are configured by their image and Tofu's push, not Ansible).
+cluster-up:
+    just _tofu-init
+    cd tofu && {{bw}} tofu apply -auto-approve -parallelism=2
 
 # ── Day 2 ──────────────────────────────────────────────────────────────────────
 
@@ -65,14 +65,15 @@ garage:
 
 # ── Tofu helpers ───────────────────────────────────────────────────────────────
 
-# Run tofu plan for a state group (no changes applied).
-plan state:
-    just _tofu-init {{state}}
-    cd tofu/{{state}} && {{bw}} tofu plan -parallelism=2
+# Run tofu plan (no changes applied).
+plan:
+    just _tofu-init
+    cd tofu && {{bw}} tofu plan -parallelism=2
 
-# Destroy all VMs in a state group. Requires confirmation.
-destroy state:
-    cd tofu/{{state}} && {{bw}} tofu destroy -parallelism=2
+# Destroy everything Tofu manages. Requires confirmation (prevent_destroy and
+# Proxmox protection still refuse VMs holding data).
+destroy:
+    cd tofu && {{bw}} tofu destroy -parallelism=2
 
 # ── Quality ────────────────────────────────────────────────────────────────────
 
@@ -89,16 +90,14 @@ lint:
     rc=0
 
     echo "── tofu validate ─────────────────────────────────────────────"
-    for d in lab platform pets; do
-      # -backend=false keeps this offline; `just plan` re-inits the real
-      # Garage backend on its next run, so nothing is left broken.
-      if ( cd tofu/"$d" && tofu init -backend=false -input=false >/dev/null \
-           && tofu validate ); then
-        echo "  $d: ok"
-      else
-        echo "  $d: FAILED"; rc=1
-      fi
-    done
+    # -backend=false keeps this offline; `just plan` re-inits the real
+    # Garage backend on its next run, so nothing is left broken.
+    if ( cd tofu && tofu init -backend=false -input=false >/dev/null \
+         && tofu validate ); then
+      echo "  tofu: ok"
+    else
+      echo "  tofu: FAILED"; rc=1
+    fi
 
     echo "── ansible syntax-check ──────────────────────────────────────"
     # Unmatched host patterns for not-yet-provisioned groups are expected
@@ -108,9 +107,7 @@ lint:
     echo "── tofu fmt (advisory) ───────────────────────────────────────"
     # *.tf only, never *.tfvars — those hold plaintext secrets and -diff
     # would print them straight to the terminal.
-    for d in lab platform pets; do
-      ( cd tofu/"$d" && tofu fmt -check -diff -- *.tf ) || true
-    done
+    ( cd tofu && tofu fmt -check -diff -- *.tf ) || true
 
     echo "── ansible-lint (advisory) ───────────────────────────────────"
     if command -v ansible-lint >/dev/null; then

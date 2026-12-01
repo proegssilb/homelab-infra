@@ -1,5 +1,0 @@
-# Quadlet network for Authentik (tofu/lab/authentik.tf), like the compose file's default
-# network: the server and worker reach Postgres by its container name, and Postgres is
-# never published. (Not a pod: server and worker bind the same internal ports.)
-[Network]
-NetworkName=authentik

@@ -1,0 +1,59 @@
+# nginx on ${hostname} (tofu/proxy.tf; pushed, not edited on the VM).
+
+user nginx;
+worker_processes auto;
+pid /run/nginx.pid;
+# Logs go to the container's stdout/stderr, so the journal (and Alloy -> Loki) has them.
+error_log /dev/stderr;
+
+events {
+  worker_connections 1024;
+}
+
+http {
+  sendfile on;
+  tcp_nopush on;
+  types_hash_max_size 2048;
+
+  map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+  }
+
+  include /etc/nginx/mime.types;
+  default_type application/octet-stream;
+
+  access_log /dev/stdout;
+
+  # TLS defaults; each vhost sets its own cert/key paths.
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_prefer_server_ciphers on;
+  ssl_session_cache shared:SSL:10m;
+  ssl_session_timeout 1d;
+
+  # Resolve upstream hostnames at request time, so nginx starts even when a backend
+  # VM isn't up yet (e.g. during a DR bootstrap).
+  resolver ${resolver} valid=30s ipv6=off;
+
+  # Timeouts suited to Proxmox console sessions (noVNC/SPICE).
+  proxy_connect_timeout 10s;
+  proxy_send_timeout    300s;
+  proxy_read_timeout    300s;
+
+  include /etc/nginx/conf.d/*.conf;
+}
+
+stream {
+  resolver ${resolver} valid=30s ipv6=off;
+%{ for p in stream_proxies ~}
+
+  upstream ${p.name}_stream {
+    server ${p.upstream};
+  }
+
+  server {
+    listen ${p.listen_port};
+    proxy_pass ${p.name}_stream;
+  }
+%{ endfor ~}
+}

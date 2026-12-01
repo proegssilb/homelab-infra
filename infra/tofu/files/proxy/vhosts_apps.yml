@@ -1,0 +1,253 @@
+---
+# proxy01's vhosts (see vhosts_platform.yml).
+_nginx_vhosts_apps:
+  - name: forgejo
+    server_name: "code.{{ homelab_domain }}"
+    homepage:
+      name: Code
+      description: Forgejo git forge
+      icon: forgejo.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "forgejo.{{ lab_dns_zone }}:3000"
+    access_deny: []   # Coder workspaces clone and push here
+    # Container registry pushes (image layers) and large git pushes. nginx's
+    # 1m default answers a layer upload with 413; streaming instead of
+    # buffering keeps a multi-hundred-MB layer off proxy01's disk.
+    extra_proxy_params: |
+      client_max_body_size 4g;
+      proxy_request_buffering off;
+
+  - name: authentik
+    server_name: "auth.{{ homelab_domain }}"
+    homepage:
+      name: Authentik
+      description: Single sign-on
+      icon: authentik.png
+      group: Lab
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "authentik.{{ lab_dns_zone }}:9000"
+
+  - name: nextcloud
+    server_name: "nc.{{ homelab_domain }}"
+    homepage:
+      name: Nextcloud
+      description: Files & sync
+      icon: nextcloud.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "nextcloud.{{ lab_dns_zone }}:8080"
+    # Large uploads streamed straight through (no 1m cap, nothing buffered on proxy01's disk).
+    extra_proxy_params: |
+      client_max_body_size 0;
+      proxy_request_buffering off;
+      proxy_buffering off;
+      proxy_read_timeout 3600s;
+
+  - name: office
+    server_name: "office.{{ homelab_domain }}"
+    # Collabora Online, Nextcloud's document editor (opened from nc.); not a homepage row.
+    homepage: false
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "nextcloud.{{ lab_dns_zone }}:9980"
+    # Editing sessions are long-lived websockets.
+    extra_proxy_params: |
+      client_max_body_size 0;
+      proxy_read_timeout 36000s;
+
+  - name: budget
+    server_name: "budget.{{ homelab_domain }}"
+    homepage:
+      name: Budget
+      description: Actual Budget
+      icon: actual-budget.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      # Backend VM is named "actual", not "budget", so its name never collides
+      # with the public alias.
+      - "actual.{{ lab_dns_zone }}:5006"
+
+  - name: mealie
+    server_name: "meals.{{ homelab_domain }}"
+    homepage:
+      name: Meals
+      description: Mealie recipes
+      icon: mealie.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      # Public alias intentionally differs from the VM's name (mealie).
+      - "mealie.{{ lab_dns_zone }}:9000"
+
+  - name: freshrss
+    server_name: "rss.{{ homelab_domain }}"
+    homepage:
+      name: RSS
+      description: FreshRSS feeds
+      icon: freshrss.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "freshrss.{{ lab_dns_zone }}:8080"
+    # Answers 401 until logged in; only 5xx/no answer is down.
+    probe_module: http_reachable
+
+  - name: immich
+    server_name: "photos.{{ homelab_domain }}"
+    homepage:
+      name: Photos
+      description: Immich photo library
+      icon: immich.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "immich.{{ lab_dns_zone }}:2283"
+    extra_proxy_params: "client_max_body_size 10g;"
+
+  - name: searxng
+    server_name: "search.{{ homelab_domain }}"
+    homepage:
+      name: Search
+      description: SearXNG metasearch
+      icon: searxng.png
+      # SearXNG's limiter answers 429 to non-browser clients on every page but this.
+      monitor_path: /healthz
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "searxng.{{ lab_dns_zone }}:8080"
+
+  - name: ittools
+    server_name: "tools.{{ homelab_domain }}"
+    homepage:
+      name: Tools
+      description: IT Tools utilities
+      icon: it-tools.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    # bootc VM (tofu/): static address, named in the Tofu-managed zone.
+    upstream_servers:
+      - "ittools.{{ lab_dns_zone }}:8080"
+
+  - name: anamnesis
+    server_name: "tasks.{{ homelab_domain }}"
+    homepage:
+      name: Tasks
+      description: Anamnesis task tracker
+      icon: mdi-checkbox-marked-outline
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "anamnesis.{{ lab_dns_zone }}:8080"
+    # Anamnesis defaults ANAMNESIS_MAX_BODY_BYTES to 40MiB; match it here so
+    # nginx doesn't reject large attachments before the app ever sees them.
+    extra_proxy_params: "client_max_body_size 40m;"
+
+  - name: coder
+    server_name: "dev.{{ homelab_domain }}"
+    homepage:
+      name: Coder
+      description: Remote dev environments (demo)
+      icon: coder.png
+      monitor_path: /healthz
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      # Public alias (dev) differs from the VM hostname (coder, a bootc VM named
+      # in the lab zone).
+      - "coder.{{ lab_dns_zone }}:7080"
+    access_deny: []   # workspace agents connect back to Coder here
+
+  - name: homeassistant
+    server_name: "ha.{{ homelab_domain }}"
+    homepage:
+      name: Home Assistant
+      description: Home automation
+      icon: home-assistant.png
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      # Public alias intentionally differs from the VM hostname (homeassistant)
+      # to avoid colliding with the VM's own DHCP-registered DNS name.
+      - "homeassistant.{{ lab_dns_zone }}:8123"
+
+  - name: homepage
+    server_name: "home.{{ homelab_domain }}"
+    homepage: false   # the page itself
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "homepage.{{ lab_dns_zone }}:3000"
+
+  - name: garage-apps-s3
+    server_name: "s3.{{ homelab_domain }}"
+    homepage: false   # not something you'd click
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "garage-apps.{{ lab_dns_zone }}:3900"  # bootc VM (tofu/)
+    # Object PUTs traverse this vhost, so nginx's 1m default would cap every
+    # upload well below what the apps behind it allow (anamnesis alone permits
+    # 40MiB). Generous but still bounded, since this endpoint is shared.
+    extra_proxy_params: "client_max_body_size 5g;"
+    # Anonymous requests get 403 from a healthy Garage; only 5xx/no answer is down.
+    probe_module: http_reachable
+
+  # MCP gateway (agentgateway on mcpgw). The MCP endpoint is https://mcp.<domain>/mcp;
+  # MCP clients log in through Authentik themselves (OAuth discovery under
+  # /.well-known/ on this host).
+  - name: mcp
+    server_name: "mcp.{{ homelab_domain }}"
+    homepage: false   # an API, not a page
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "mcpgw.{{ lab_dns_zone }}:3000"
+    access_deny: []   # Coder workspaces' agents are the main MCP clients
+    # Streamable HTTP answers with server-sent events: buffering would hold
+    # them back, and the default 60s read timeout would cut long tool calls.
+    extra_proxy_params: |
+      proxy_buffering off;
+      proxy_read_timeout 1h;
+    # Every MCP request needs a token: a healthy gateway answers 401.
+    probe_module: http_reachable
+
+  # agentgateway's UI (Authentik login, homelab-admins only). Default-denied
+  # to workspaces: it can change what the gateway allows.
+  - name: mcp-admin
+    server_name: "mcp-admin.{{ homelab_domain }}"
+    homepage:
+      name: MCP Gateway
+      description: agentgateway servers, policies, playground
+      icon: mdi-transit-connection-variant
+      href_path: /ui
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "mcpgw.{{ lab_dns_zone }}:4001"
+    # Logged-out visitors get a redirect or 404 off /ui; only 5xx/no answer is down.
+    probe_module: http_reachable

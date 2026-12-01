@@ -1,0 +1,16 @@
+# pg01's nightly dumps land on the backup NAS (tofu/pg01.tf; server and export path from
+# the lab tfvar pg01_backup_nfs). Not needed to boot. soft: a NAS outage makes a dump fail
+# (PostgresBackupStale) instead of hanging it forever.
+[Unit]
+Description=pg01 dump share on the backup NAS
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What=${server}:${path}
+Where=/var/lib/pg_backups
+Type=nfs
+Options=vers=3,proto=tcp,soft,timeo=150,retrans=3,noatime,_netdev
+
+[Install]
+WantedBy=remote-fs.target

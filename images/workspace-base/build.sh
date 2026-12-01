@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the Coder workspace base disk: the pinned Debian cloud image (source.conf) plus what
-# every workspace needs before Coder's first SSH (tofu/lab/files/coder/proxmox-vm): the QEMU
+# every workspace needs before Coder's first SSH (tofu/files/coder/proxmox-vm): the QEMU
 # guest agent (the Proxmox provider waits for it), curl and sudo (the agent install),
 # systemd-timesyncd (the template points it at egress01) and git. Then boot-test.py boots
 # the result under cloud-init, as a clone would, and checks it through the guest agent.

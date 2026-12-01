@@ -1,6 +1,6 @@
 # Build, boot-test and publish the Coder workspace base disk (images/workspace-base): the
 # pinned Debian cloud image plus the guest agent and the template's tools, built with
-# virt-customize. tofu/pets/coder_proxmox.tf makes template VM 903 from a pinned version
+# virt-customize. tofu/coder_proxmox.tf makes template VM 903 from a pinned version
 # of the generic package `workspace-base-disk`.
 #
 # Every branch publishes (version <sha12> on RELEASE_BRANCH, branch-<sha12> elsewhere),

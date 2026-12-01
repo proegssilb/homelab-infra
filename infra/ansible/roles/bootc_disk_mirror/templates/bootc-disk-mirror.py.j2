@@ -18,7 +18,7 @@ import urllib.request
 FORGEJO = "{{ bootc_disk_mirror_forgejo }}"
 OWNER = "{{ bootc_disk_mirror_owner }}"
 PACKAGES = {{ bootc_disk_mirror_packages | to_json }}
-# The versions Tofu pins (tofu/lab install_disk_version, tofu/pets workspace_disk_version).
+# The versions Tofu pins (tofu/main.tf install_disk_version, tofu/coder_proxmox.tf workspace_disk_version).
 PINNED = {{ bootc_disk_mirror_pinned | to_json }}
 KEEP = {{ bootc_disk_mirror_keep }}
 BUCKET = "{{ bootc_disk_mirror_bucket }}"

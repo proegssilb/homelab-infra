@@ -14,10 +14,10 @@ Steps: clean shutdown -> [vzdump] -> lift protection -> detach scsi1 and delete
 exactly that volume -> import the install disk as scsi1 (same drive options) -> resize ->
 restore protection -> start -> wait for the guest agent -> check every other drive is unchanged.
 Then push the VM's config again:
-    tofu -chdir=tofu/lab apply -replace=module.<vm>.terraform_data.push
+    tofu -chdir=tofu apply -replace=module.<vm>.terraform_data.push
 (cloud-init runs on the fresh disk; the push reads the new host key through the agent).
 
---install-disk defaults to tofu/lab's `install_disk_id` output; --size to scsi1's current size.
+--install-disk defaults to Tofu's `install_disk_id` output; --size to scsi1's current size.
 Prints VM IDs, drive and volume names only.
 """
 import argparse
@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pvelib  # noqa: E402
 from pvelib import Refuse  # noqa: E402
 
-LAB = Path(__file__).resolve().parent.parent / "tofu" / "lab"
+LAB = Path(__file__).resolve().parent.parent / "tofu"
 OS_DRIVE = "scsi1"
 
 
@@ -43,13 +43,13 @@ def drives(cfg: dict) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("vmid", type=int)
-    ap.add_argument("--install-disk", help="volume id of the install image (default: tofu/lab output install_disk_id)")
+    ap.add_argument("--install-disk", help="volume id of the install image (default: tofu/ output install_disk_id)")
     ap.add_argument("--size", type=int, help="OS disk size in GiB (default: the current scsi1 size)")
     ap.add_argument("--backup", action="store_true", help="vzdump once it is shut down")
     ap.add_argument("--backup-storage", default="backups")
     ap.add_argument("--migrate", action="store_true",
                     help="an old (Ansible-era) VM becoming a bootc VM: also drop its cloud-init snippet (cicustom) and "
-                         "inherited cipassword, and leave it stopped, so `tofu apply` in tofu/lab sets its cloud-init "
+                         "inherited cipassword, and leave it stopped, so `tofu apply` in tofu/ sets its cloud-init "
                          "(static IP, admin user) before the fresh OS boots for the first time")
     ap.add_argument("--stateless", action="store_true",
                     help="the VM has no data disk and keeps nothing worth keeping on its OS disk "
@@ -104,7 +104,7 @@ def main() -> int:
     if drop:
         print(f"{act}drop {', '.join(drop)} (Ansible-era cloud-init; the bootc module sets its own)")
     if a.migrate:
-        print(f"{act}leave it stopped: next, import it into tofu/lab and apply (that starts it)")
+        print(f"{act}leave it stopped: next, import it into tofu/ and apply (that starts it)")
     if not a.yes:
         print("dry run: nothing changed. Re-run with --yes to do it.")
         return 0
@@ -145,13 +145,13 @@ def main() -> int:
         raise Refuse(f"boot order {cfg.get('boot')!r} doesn't include {OS_DRIVE}; VM left stopped")
     if a.migrate:
         print(f"done: VM {a.vmid} has a fresh OS disk and is stopped; other drives unchanged")
-        print("next: import it in tofu/lab (import block), plan (in place only), apply")
+        print("next: import it in tofu/ (import block), plan (in place only), apply")
         return 0
     pvelib.start(node, a.vmid)
     print("started; waiting for the guest agent ...", flush=True)
     pvelib.wait_agent(node, a.vmid)
     print(f"done: VM {a.vmid} runs a fresh OS disk; other drives unchanged")
-    print(f"next: tofu -chdir=tofu/lab apply -replace=module.<vm>.terraform_data.push")
+    print(f"next: tofu -chdir=tofu apply -replace=module.<vm>.terraform_data.push")
     return 0
 
 

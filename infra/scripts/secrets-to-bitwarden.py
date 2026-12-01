@@ -6,9 +6,11 @@
 
 Sources, all read by this script only (never shown to a person or an agent):
   - the repo-root .env: the keys that secrets.env.map maps to `env/<NAME>` items
-  - tofu/<state>/terraform.tfvars: variables declared `sensitive = true` in that
-    state's variables.tf, stored as `<state>/<var>`. Non-string values (lists,
-    maps, numbers) are stored as JSON, which Tofu accepts in TF_VAR_<name>.
+  - tofu/terraform.tfvars: variables declared `sensitive = true` in
+    tofu/variables.tf, stored as `tofu/<var>` (items copied before the states were
+    merged keep their old `lab/` and `pets/` prefixes; secrets.env.map names them).
+    Non-string values (lists, maps, numbers) are stored as JSON, which Tofu accepts
+    in TF_VAR_<name>.
 
 Prints names and a status word only. Values go to `bw` on stdin. Errors name the
 file, variable and line, never content. Files are not modified: once `just plan`
@@ -33,7 +35,8 @@ INFRA = Path(__file__).resolve().parent.parent   # where secrets.env.map lives
 # Where .env and the tfvars live; --root overrides (e.g. the main checkout when
 # this runs from a git worktree, which has no gitignored files).
 FILES = INFRA
-STATES = ("lab", "platform", "pets")
+# item prefix -> directory holding terraform.tfvars + variables.tf
+STATES = {"tofu": Path("tofu")}
 LOOKS_SECRET = re.compile(r"pass|secret|token|private|api_?key|credential", re.I)
 
 
@@ -74,9 +77,9 @@ def gather(report):
         else:
             report(f"env/{key}", "not-in-.env")
 
-    for state in STATES:
-        tfvars = FILES / "tofu" / state / "terraform.tfvars"
-        variables = FILES / "tofu" / state / "variables.tf"
+    for state, d in STATES.items():
+        tfvars = FILES / d / "terraform.tfvars"
+        variables = FILES / d / "variables.tf"
         if not tfvars.exists() or not variables.exists():
             continue
         sensitive = hcl.sensitive_variables(variables.read_text())
@@ -93,7 +96,7 @@ def gather(report):
 
 def check() -> int:
     present = [p for p in [FILES.parent / ".env"]
-               + [FILES / "tofu" / s / "terraform.tfvars" for s in STATES] if p.exists()]
+               + [FILES / d / "terraform.tfvars" for d in STATES.values()] if p.exists()]
     if not present:
         # A git worktree has no gitignored files: "clean" here would be a lie.
         print(f"error: no .env or terraform.tfvars found under {FILES} "
@@ -104,19 +107,19 @@ def check() -> int:
     for key in sorted(mapped & dotenv_values(FILES.parent / ".env").keys()):
         print(f".env: {key} still present")
         leftovers += 1
-    for state in STATES:
-        tfvars = FILES / "tofu" / state / "terraform.tfvars"
-        variables = FILES / "tofu" / state / "variables.tf"
+    for d in STATES.values():
+        tfvars = FILES / d / "terraform.tfvars"
+        variables = FILES / d / "variables.tf"
         if not tfvars.exists() or not variables.exists():
             continue
         sensitive = hcl.sensitive_variables(variables.read_text())
         names = [n for n, _ in hcl.parse(tfvars.read_text())]
         for n in names:
             if n in sensitive:
-                print(f"tofu/{state}/terraform.tfvars: {n} still present")
+                print(f"{d}/terraform.tfvars: {n} still present")
                 leftovers += 1
             elif LOOKS_SECRET.search(n):
-                print(f"tofu/{state}/terraform.tfvars: {n} looks secret but isn't "
+                print(f"{d}/terraform.tfvars: {n} looks secret but isn't "
                       f"declared sensitive (review)")
     print("clean" if not leftovers else f"{leftovers} secret(s) still in files")
     return 1 if leftovers else 0

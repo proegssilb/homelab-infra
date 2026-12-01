@@ -1,0 +1,36 @@
+# Quadlet: Tailscale subnet router on ${hostname} (tofu/tsrouters.tf). Userspace networking,
+# as on the LXCs it replaces: no TUN device, no capabilities, nothing changed in the VM's own
+# network stack; tailnet clients reach the advertised subnets through tailscaled's netstack
+# (source-NATed to this VM's address).
+[Unit]
+Description=Tailscale subnet router
+Wants=network-online.target
+After=network-online.target
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=tailscale
+Image=${image}
+Network=host
+DropCapability=ALL
+NoNewPrivileges=true
+Environment=TS_USERSPACE=true
+Environment=TS_STATE_DIR=/var/lib/tailscale
+Environment=TS_HOSTNAME=${hostname}
+Environment=TS_ROUTES=${routes}
+Environment=TS_EXTRA_ARGS=--advertise-tags=${tags}
+Environment=TS_TAILSCALED_EXTRA_ARGS=--port=41641
+# The login key is used only when the node isn't logged in yet (a fresh VM): a rotated or
+# expired key never affects a running router, and pushes don't need a valid one.
+Environment=TS_AUTH_ONCE=true
+Secret=tailscale-authkey,type=env,target=TS_AUTHKEY
+# Node identity (survives reboots and image updates; a rebuild logs in again).
+Volume=/var/lib/tailscale:/var/lib/tailscale:Z
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

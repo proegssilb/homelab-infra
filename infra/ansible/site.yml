@@ -1,6 +1,6 @@
 ---
 # site.yml — blade02, the bootstrap/DR node: the one machine Tofu can't create (its Garage
-# holds Tofu's state). Every VM is a bootc VM in tofu/lab, configured by Tofu's push; the
+# holds Tofu's state). Every VM is a bootc VM in tofu/, configured by Tofu's push; the
 # Proxmox nodes have their own playbook, hypervisors.yml.
 
 - name: blade02 — Garage, DR tooling, observability agents

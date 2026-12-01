@@ -1,0 +1,43 @@
+// obs02 only (pushed by tofu/obs02.tf): syslog from hosts that can't run Alloy,
+// written to Loki as job="syslog". Loaded next to the image's config.alloy (Alloy
+// reads /etc/alloy as a directory), so it shares its loki.write "endpoint".
+loki.source.syslog "remote" {
+  // Proxmox nodes' rsyslog (roles/hypervisor_observability), and the netconsole relay
+  // (rsyslog-relay container on this VM).
+  listener {
+    address                = "0.0.0.0:1514"
+    protocol               = "tcp"
+    syslog_format          = "rfc5424"
+    use_incoming_timestamp = true
+    labels                 = { job = "syslog" }
+  }
+  // UniFi gateway: firewall/activity logs (set by hand in the UniFi UI: remote
+  // syslog / SIEM server -> obs02, UDP 1514). BSD syslog: its timestamps carry no
+  // year or zone, so arrival time is used.
+  listener {
+    address                = "0.0.0.0:1514"
+    protocol               = "udp"
+    syslog_format          = "rfc3164"
+    use_incoming_timestamp = false
+    labels                 = { job = "syslog", source = "unifi" }
+  }
+  forward_to    = [loki.write.endpoint.receiver]
+  relabel_rules = loki.relabel.syslog.rules
+}
+
+loki.relabel "syslog" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__syslog_message_hostname"]
+    target_label  = "host"
+  }
+  rule {
+    source_labels = ["__syslog_message_app_name"]
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__syslog_message_severity"]
+    target_label  = "level"
+  }
+}

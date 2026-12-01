@@ -1,0 +1,122 @@
+# Prometheus on obs01. Written by Tofu (tofu/obs01.tf): proxy01's vhost list (blackbox probes),
+# the UPS list and the bootstrap node; guests, hypervisors and Ceph mgrs come from the Proxmox API
+# (proxmox-sd.py, file_sd). Paths are the container's.
+global:
+  scrape_interval: 60s
+  evaluation_interval: 60s
+
+# OTLP push (--web.enable-otlp-receiver): Proxmox's OpenTelemetry metric server
+# (tofu/proxmox_metrics.tf). Its unit metadata is unreliable (the same
+# value arrives as _bytes and _seconds, _percent and _ratio), and Prometheus
+# would otherwise append the unit to the name, splitting one stat into several
+# series. Without suffixes each stat keeps one name.
+otlp:
+  translation_strategy: UnderscoreEscapingWithoutSuffixes
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['localhost:9093']
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Every running guest tagged `observe`, from the Proxmox API (prometheus-proxmox-sd.timer on the host).
+  - job_name: node_exporter
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/proxmox.json
+        refresh_interval: 5m
+
+  # Bootstrap nodes (blade02): not Proxmox guests, so proxmox SD misses them.
+  # Carries the Tofu state backup's success metric.
+  - job_name: bootstrap
+    static_configs:
+      - targets:
+%{ for h in bootstrap ~}
+          - '${h}.${domain}:9100'
+%{ endfor ~}
+
+  # Proxmox nodes: Debian's node_exporter (hypervisors.yml). Full names: not every
+  # node's short name resolves. The instance label keeps the short name.
+  - job_name: hypervisors
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/hypervisors.json
+        refresh_interval: 5m
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^.:]+)[.:].*'
+        target_label: instance
+        replacement: '$1'
+
+  # Ceph's built-in mgr exporter. Only the active mgr serves metrics; a standby
+  # answers 200 with an empty body, so both targets are up and nothing is
+  # duplicated. honor_labels: Ceph sets its own labels.
+  - job_name: ceph
+    honor_labels: true
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/ceph.json
+        refresh_interval: 5m
+
+  # Coder's own metrics (workspace builds, agents, API). Port opened to obs01
+  # in tofu/coder_firewall.tf.
+  - job_name: coder
+    static_configs:
+      - targets: ['${coder_target}']
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^.:]+)[.:].*'
+        target_label: instance
+        replacement: '$1'
+
+  - job_name: unpoller
+    static_configs:
+      - targets: ['localhost:9130']
+
+  - job_name: graphite
+    static_configs:
+      - targets: ['localhost:9108']
+
+  # UPS network cards over SNMPv3, through snmp_exporter on this host. Each card
+  # names its own module (standard UPS-MIB or a vendor MIB); the instance label is
+  # the card's name, not its address. Addresses and modules are kept private
+  # (Bitwarden), so the targets file is built on the VM after the push's secrets.
+  # Old cards answer slowly, hence the longer timeout.
+  - job_name: ups
+    metrics_path: /snmp
+    scrape_timeout: 30s
+    params:
+      auth: [ups_v3]
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/ups.json
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: 127.0.0.1:9116
+
+  # Every vhost proxy01 serves, probed through the proxy by its public name.
+  - job_name: blackbox_http
+    metrics_path: /probe
+    static_configs:
+%{ for v in vhosts ~}
+      - targets: ['https://${v.server_name}/']
+        labels:
+          __param_module: ${v.module}
+          target: ${v.name}
+%{ endfor ~}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

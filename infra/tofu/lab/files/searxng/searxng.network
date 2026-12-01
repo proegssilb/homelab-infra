@@ -1,4 +1,0 @@
-# Quadlet network for SearXNG (tofu/lab/searxng.tf), like the compose file's default network:
-# SearXNG reaches Redis by its container name, and Redis is never published.
-[Network]
-NetworkName=searxng

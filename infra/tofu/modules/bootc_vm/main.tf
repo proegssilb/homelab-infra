@@ -289,7 +289,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     prevent_destroy = true
 
     # The install disk only matters when a VM is created: afterwards it updates from
-    # its channel. Bumping tofu/lab's install disk must not rebuild existing VMs.
+    # its channel. Bumping Tofu's install disk must not rebuild existing VMs.
     ignore_changes = [node_name, disk[0].import_from]
 
     precondition {

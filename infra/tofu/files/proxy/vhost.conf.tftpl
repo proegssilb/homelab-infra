@@ -1,0 +1,85 @@
+# vhost ${v.name} (tofu/proxy.tf, from files/proxy/vhosts_*.yml).
+%{ if v.pool ~}
+
+# Upstream pool%{ if v.sticky_cookie != null }, sticky routing keyed on ${v.sticky_cookie}%{ endif }.
+upstream ${v.name}_backend {
+%{ if v.sticky_cookie != null ~}
+  hash $cookie_${v.sticky_cookie} consistent;
+%{ else ~}
+  least_conn;
+%{ endif ~}
+%{ for s in v.upstream_servers ~}
+  server ${s};
+%{ endfor ~}
+}
+%{ endif ~}
+
+# HTTP: redirect everything to HTTPS.
+server {
+  listen 80;
+  server_name ${v.server_name};
+
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+# HTTPS: TLS termination + reverse proxy.
+server {
+  listen 443 ssl;
+  server_name ${v.server_name};
+
+  ssl_certificate     ${v.ssl_cert};
+  ssl_certificate_key ${v.ssl_key};
+%{ if length(v.access_allow) + length(v.access_deny) > 0 ~}
+
+  # Source restrictions (access_allow / access_deny, default: the proxy_default_deny tfvar).
+  # Server-level, so every location inherits them unless it sets its own.
+%{ for src in v.access_allow ~}
+  allow ${src};
+%{ endfor ~}
+%{ for src in v.access_deny ~}
+  deny  ${src};
+%{ endfor ~}
+%{ if length(v.access_allow) > 0 ~}
+  deny  all;
+%{ endif ~}
+%{ endif ~}
+
+  location / {
+%{ if v.pool ~}
+    proxy_pass ${v.upstream_protocol}://${v.name}_backend;
+%{ else ~}
+    set $backend "${v.upstream_servers[0]}";
+    proxy_pass ${v.upstream_protocol}://$backend;
+%{ endif ~}
+
+    # Required for Proxmox WebSocket connections (noVNC / SPICE terminals).
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+
+    # Preserve original client information.
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Proxmox uses self-signed certificates on each node: skip backend TLS verify.
+    proxy_ssl_verify off;
+
+    # Don't rewrite Location headers in 301/302 responses (Proxmox redirects using its
+    # own hostname).
+    proxy_redirect off;
+%{ if v.extra_proxy_params != "" ~}
+
+    # Custom directives (extra_proxy_params).
+    ${indent(4, trimspace(v.extra_proxy_params))}
+%{ endif ~}
+  }
+%{ if v.extra_location_blocks != "" ~}
+
+  # Custom location blocks (extra_location_blocks).
+  ${indent(2, trimspace(v.extra_location_blocks))}
+%{ endif ~}
+}

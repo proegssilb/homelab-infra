@@ -100,7 +100,7 @@ variable "usb_mappings" {
 }
 
 variable "firewall" {
-  description = "Turn on the Proxmox firewall on the VM's NIC. The rules and options are the caller's (proxmox_virtual_environment_firewall_*), e.g. tofu/lab/coder.tf."
+  description = "Turn on the Proxmox firewall on the VM's NIC. The rules and options are the caller's (proxmox_virtual_environment_firewall_*), e.g. tofu/coder.tf."
   type        = bool
   default     = false
 }
@@ -211,7 +211,7 @@ variable "pg_dumps" {
 }
 
 variable "pool_id" {
-  description = "Proxmox pool for backups (ha-prod / la-prod, tofu/lab main.tf), or null. VMs with data disks need one: vzdump jobs target pools."
+  description = "Proxmox pool for backups (ha-prod / la-prod, tofu/main.tf), or null. VMs with data disks need one: vzdump jobs target pools."
   type        = string
   default     = null
 }
