@@ -1,10 +1,9 @@
 # Managed by Ansible (prometheus role) — do not edit by hand.
 #
-# Early warnings for the UPSes: network cards (job "ups", snmp_exporter, each
-# with its vendor's stock module) and USB UPSes read by NUT (job "ups_nut",
-# roles/ups_usb). Every rule matches each metric set that has the value: one
-# card MIB's (upsBasic*, upsAdv*), the other's (upsBase*, upsAdvance*), and
-# NUT's (network_ups_tools_*).
+# Early warnings for the UPSes' network cards (job "ups", snmp_exporter, each
+# with its vendor's stock module). Every rule matches each metric set that has
+# the value: one card MIB's (upsBasic*, upsAdv*) and the other's (upsBase*,
+# upsAdvance*).
 # severity=warning: Alertmanager sends these nowhere; they show in Prometheus
 # (/alerts) and Alertmanager's UI. Outages and low battery are critical
 # (fire.yml, fire-ups).
@@ -12,10 +11,9 @@ groups:
   - name: ups
     rules:
       # Card not answering SNMPv3 (wrong credentials, card rebooting,
-      # firewall), or NUT lost the USB UPS (upsd reports stale data, so the
-      # exporter fails). Nothing else watches the UPSes.
+      # firewall). Nothing else watches the UPSes.
       - alert: UpsUnreachable
-        expr: up{job=~"ups|ups_nut"} == 0
+        expr: up{job="ups"} == 0
         for: 10m
         labels:
           severity: warning
@@ -27,7 +25,6 @@ groups:
         expr: |
           (upsBasicOutputStatus{job="ups", upsBasicOutputStatus="onBattery"} == 1)
             or (upsBaseOutputStatus{job="ups"} == 3)
-            or (network_ups_tools_ups_status{job="ups_nut", flag="OB"} == 1)
         labels:
           severity: warning
         annotations:
@@ -37,7 +34,6 @@ groups:
         expr: |
           (upsAdvBattery_needsreplacing{job="ups"} == 1)
             or (upsAdvanceBatteryReplaceIndicator{job="ups"} == 2)
-            or (network_ups_tools_ups_status{job="ups_nut", flag="RB"} == 1)
         for: 1h
         labels:
           severity: warning

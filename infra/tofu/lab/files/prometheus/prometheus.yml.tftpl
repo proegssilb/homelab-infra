@@ -103,18 +103,6 @@ scrape_configs:
       - target_label: __address__
         replacement: 127.0.0.1:9116
 
-  # USB UPSes through NUT: nut_exporter runs on the host the UPS is plugged
-  # into. The instance label is the UPS's name, not the exporter host.
-  - job_name: ups_nut
-    metrics_path: /ups_metrics
-    static_configs:
-%{ for t in nut_targets ~}
-      - targets: ['${t.address}']
-        labels:
-          __param_ups: '${t.ups}'
-          instance: '${t.name}'
-%{ endfor ~}
-
   # Every vhost proxy01 serves, probed through the proxy by its public name.
   - job_name: blackbox_http
     metrics_path: /probe

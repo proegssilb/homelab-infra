@@ -24,7 +24,6 @@ locals {
     domain       = var.domain
     bootstrap    = ["blade02"]
     coder_target = "coder.${var.zone}:2112"
-    nut_targets  = [{ name = "ups-pxmx01", address = "upsmon01.${local.zone}:9199", ups = "ups" }]
     vhosts = [for v in local.proxy_vhosts : {
       name        = v.name
       server_name = v.server_name
@@ -33,7 +32,7 @@ locals {
   })
   # UPS cards (job ups): names are public, in the order of the Bitwarden list
   # obs_prometheus/prometheus_ups_targets/<index>/{address,module}.
-  ups_names = ["ups240", "ups-a5313e"]
+  ups_names = ["ups240", "ups-a5313e", "ups-c4195f"]
 
   # Value on stdin without its trailing newline.
   strip = "python3 -c 'import sys; sys.stdout.write(sys.stdin.read().rstrip(\"\\n\"))'"

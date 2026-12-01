@@ -70,7 +70,6 @@ resource "dns_a_record_set" "bootc" {
     ittools       = module.ittools.ip
     aptcache01    = module.aptcache01.ip
     authentik     = module.authentik.ip
-    upsmon01      = module.upsmon01.ip
     tsrouter01    = module.tsrouter["tsrouter01"].ip
     tsrouter02    = module.tsrouter["tsrouter02"].ip
     garage-apps   = module.garage_apps.ip

@@ -5,7 +5,7 @@
     "ups",
     "power"
   ],
-  "description": "Power draw, energy and battery for the UPSes (jobs ups and ups_nut).",
+  "description": "Power draw, energy and battery for the UPSes (job ups).",
   "schemaVersion": 39,
   "version": 1,
   "editable": true,
@@ -52,7 +52,7 @@
     {
       "type": "stat",
       "title": "Power draw",
-      "description": "Real power each UPS is delivering, in watts. The USB UPS (ups-pxmx01) reports no power data.",
+      "description": "Real power each UPS is delivering, in watts.",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -120,7 +120,7 @@
     {
       "type": "stat",
       "title": "Load",
-      "description": "Share of the UPS's capacity in use. 80% is the UpsLoadHigh warning line. The USB UPS (ups-pxmx01) doesn't report load.",
+      "description": "Share of the UPS's capacity in use. 80% is the UpsLoadHigh warning line.",
       "id": 4,
       "datasource": {
         "type": "prometheus",
@@ -661,15 +661,6 @@
           "expr": "upsAdvanceBatteryRunTimeRemaining{job=\"ups\"} / 100",
           "legendFormat": "{{instance}}",
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "network_ups_tools_battery_runtime{job=\"ups_nut\"}",
-          "legendFormat": "{{instance}}",
-          "refId": "C"
         }
       ],
       "fieldConfig": {
@@ -746,15 +737,6 @@
           "expr": "upsAdvanceBatteryCapacity{job=\"ups\"}",
           "legendFormat": "{{instance}}",
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "network_ups_tools_battery_charge{job=\"ups_nut\"}",
-          "legendFormat": "{{instance}}",
-          "refId": "C"
         }
       ],
       "fieldConfig": {
@@ -808,7 +790,7 @@
     {
       "type": "timeseries",
       "title": "Runtime remaining over time",
-      "description": "Falls when load rises. For the USB UPS (ups-pxmx01), which reports no load, this is the only sign of how hard it's working.",
+      "description": "Falls when load rises.",
       "id": 14,
       "datasource": {
         "type": "prometheus",
@@ -832,15 +814,6 @@
           "expr": "upsAdvanceBatteryRunTimeRemaining{job=\"ups\"} / 100",
           "legendFormat": "{{instance}}",
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "network_ups_tools_battery_runtime{job=\"ups_nut\"}",
-          "legendFormat": "{{instance}}",
-          "refId": "C"
         }
       ],
       "fieldConfig": {
