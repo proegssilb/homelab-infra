@@ -49,7 +49,9 @@ variable "data_disks" {
                        whose files belong to an old VM's service user). Done on the next push,
                        then recorded in <mount>/.homelab-owner, so later pushes don't walk a big
                        disk again; changing the value runs it again. Skips lost+found and other
-                       filesystems mounted below it. Needs mount.
+                       filesystems mounted below it. Needs mount;
+      backup           optional, default true. false: left out of vzdump, for data that may be
+                       lost, e.g. logs.
     A blank disk gets ext4 on first mount (homelab-prepare-disk refuses anything not blank).
     Removing or shrinking a disk is refused (protection; Proxmox never shrinks): retiring data is
     deliberate (docs/bootc-vm-operations.md).
@@ -60,6 +62,7 @@ variable "data_disks" {
     mount     = optional(string)
     owner     = optional(string)
     chown     = optional(string)
+    backup    = optional(bool, true)
   }))
   default = []
 

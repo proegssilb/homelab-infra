@@ -229,6 +229,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
       interface    = "scsi${disk.key + 2}"
       file_format  = "raw"
       discard      = "on"
+      backup       = disk.value.backup
     }
   }
 
