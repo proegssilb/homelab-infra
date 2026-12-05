@@ -78,6 +78,12 @@ on first use.
 - Postgres: Immich, Coder, Nextcloud, Forgejo and Authentik each have their own; mealie, freshrss,
   anamnesis and Home Assistant share pg01 (per-app Postgres costs too much storage). pg01's HA is
   Proxmox HA on Ceph; replicated Postgres (Patroni etc.) was rejected as not worth the complexity.
+- **mcpgw keeps full LLM prompts and MCP tool arguments** (2026-12-04): token counts alone couldn't
+  show what filled an agent's context, and the user accepted the privacy cost ("I kinda need the
+  data to be there"). Tool arguments are the only record of what a client asked a tool when its
+  model doesn't go through mcpgw. Bounded instead: their own SQLite on their own HDD disk with
+  `backup = false` (prompts never reach the backup NAS; losing them with the VM is acceptable), 30
+  days, never in Loki.
 
 ### What stays outside bootc
 
@@ -117,6 +123,9 @@ there: the operator brings them through Bitwarden.
   with a friend's instance may come someday as its own design, on an isolated, hardened VPS.
 - **runner01's container engine**: podman's Docker-compatible API was chosen over a
   Docker-in-Docker container or a moby-based image.
+- **LLM prompts in Loki** (via the journald access log): one request can pass Loki's 256 KB line
+  limit, and Loki is the lab-wide store; the content stays on mcpgw. **Shape-only logging**
+  (per-message sizes, no content) was rejected by the user: it can't show *what* the context held.
 
 ## Lessons (each cost an outage or a run)
 
