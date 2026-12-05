@@ -5,8 +5,8 @@
 # checks with Coder. Upstreams: Ollama and PolyStrata on the hand-managed ollama VM, whose Proxmox
 # firewall admits only this VM (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the
 # local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
-# Migrated in place from the old pets state in Phase 5 (step 2). Hybrid storage: the rendered config is
-# the read-only baseline; servers and policies added in the UI live in SQLite on the data disk.
+# Hybrid storage: the rendered config is the read-only baseline; servers and policies added in the UI
+# (prototypes; promote what sticks to local.mcpgw_config) live in SQLite on the data disk.
 # Every request's full LLM prompt and completion, and each MCP tool call's arguments, go to a
 # separate SQLite log on its own disk: kept 30 days (mcpgw-prune-logs.timer), left out of vzdump,
 # never sent to Loki. Read it on the VM with /etc/mcpgw/llm_logs.py. obs01 scrapes the metrics (:15020).

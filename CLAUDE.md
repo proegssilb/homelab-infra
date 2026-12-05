@@ -177,9 +177,18 @@ proxy01 refuses the Agents and AgentSvc subnets on every vhost by default (tfvar
 `proxy_default_deny`; a plan-time precondition in `proxy.tf` rejects anything but IPs/CIDRs). Only `dev`, `code` and `mcp` opt out with `access_deny: []`; a new
 vhost stays closed to workspaces unless it does the same.
 
-The MCP gateway (mcpgw, VM 119) is on the Lab network, not `agentsvc`: like Forgejo, workspaces
-reach it only through proxy01 (`mcp.<domain>`), never directly. Its UI vhost `mcp-admin` stays
-default-denied to workspaces.
+The MCP gateway (mcpgw, VM 119) is on the Lab network by history, not by design: a known
+misplacement, and moving it to `agentsvc` is a later item (no plan yet). Workspaces reach it only
+through proxy01 (`mcp.<domain>`), never directly. Its UI vhost `mcp-admin` stays default-denied to
+workspaces.
+
+MCP auth and policy: every call authenticates a *user* through Authentik; a workspace or client
+token never stands in for it (it may add context). Rules key on Authentik groups, deny by default,
+live in `local.mcpgw_config` (UI additions are prototypes) and only narrow what the user may do;
+`homelab-admins` getting every tool is intended. MCP servers behind the gateway never get the
+caller's token: a static key if they have no users of their own, a token for that user (exchange)
+if they do. Every call is logged with its user, reads too. `/llm/v1` still authenticates a
+workspace (coder-authz): a known gap, not a pattern to copy.
 
 The Coder server (VM 116) has its own VM firewall with outbound DROP (`tofu/coder.tf`, module
 `modules/vm_firewall`); a new thing Coder must reach needs a rule there. Its database is on coderdb (VM 120,
