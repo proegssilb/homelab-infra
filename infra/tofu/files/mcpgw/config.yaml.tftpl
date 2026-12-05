@@ -110,8 +110,9 @@ mcp:
 # workspace's Coder agent token; coder-authz (files/mcpgw/coder_authz.py, next to
 # this container) asks Coder whether it belongs to a live workspace, and
 # agentgateway fails closed when it can't tell. Only the models listed here
-# are served. The upstreams are on the ollama VM, whose Proxmox firewall only
-# lets mcpgw in (tofu/ollama_firewall.tf).
+# are served. The local upstreams are on the ollama VM, whose Proxmox firewall
+# only lets mcpgw in (tofu/ollama_firewall.tf); the cloud comparison models go
+# to OpenRouter with the lab's key.
 llm:
   gateways: [mcp]
   pathPrefix: /llm
@@ -136,10 +137,19 @@ llm:
       baseUrl: ${polystrata_url}
       apiKey: $${POLYSTRATA_API_KEY}
 %{ else ~}
+%{ if m.upstream == "openrouter" ~}
+    provider: openrouter
+    params:
+%{ if try(m.model, null) != null ~}
+      model: ${m.model}
+%{ endif ~}
+      apiKey: $${OPENROUTER_API_KEY}
+%{ else ~}
     provider: ollama
     params:
       model: ${m.model}
       baseUrl: ${ollama_url}
+%{ endif ~}
 %{ endif ~}
 %{ if try(m.defaults, null) != null ~}
     defaults: ${jsonencode(m.defaults)}
@@ -147,7 +157,11 @@ llm:
 %{ if try(m.overrides, null) != null ~}
     overrides: ${jsonencode(m.overrides)}
 %{ endif ~}
-    # The workspace's token stops here.
+%{ if try(m.transformation, null) != null ~}
+    transformation: ${jsonencode(m.transformation)}
+%{ endif ~}
+    # The workspace's token stops here (an upstream with its own apiKey gets its
+    # own Authorization header instead).
     requestHeaders:
-      remove: [x-api-key${m.upstream != "polystrata" ? ", authorization" : ""}]
+      remove: [x-api-key${contains(["polystrata", "openrouter"], m.upstream) ? "" : ", authorization"}]
 %{ endfor ~}

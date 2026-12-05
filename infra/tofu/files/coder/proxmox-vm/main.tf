@@ -416,6 +416,9 @@ locals {
           # in PolyStrata's second slot: titles and summaries don't queue
           # behind the planner or evict Ollama's cached conversations.
           "qwen3.8-flash-next-fast" = merge(local.kilo_model, { name = "Qwen3.8 Flash-Next (fast, no thinking)", reasoning = false })
+          # Cloud comparison models through OpenRouter (mcpgw's llm_models).
+          "glm-fat" = merge(local.kilo_model, { name = "GLM 5.3 (OpenRouter)" })
+          "kimi-k3" = merge(local.kilo_model, { name = "Kimi K3.1 Pro (OpenRouter)" })
         }
       }
     }
@@ -452,6 +455,8 @@ locals {
       "qwen3.6:35b"             = "Qwen3.6 35B (MoE, fast)"
       "qwen3.8-flash-next"      = "Qwen3.8 Flash-Next (planner)"
       "qwen3.8-flash-next-fast" = "Qwen3.8 Flash-Next (fast, no thinking)"
+      "glm-fat"                 = "GLM 5.3 (OpenRouter)"
+      "kimi-k3"                 = "Kimi K3.1 Pro (OpenRouter)"
       } : {
       id              = id
       name            = name

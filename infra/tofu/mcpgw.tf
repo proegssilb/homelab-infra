@@ -3,7 +3,8 @@
 # upstream MCP servers. It also serves the lab's local models to Coder workspaces at
 # mcp.<domain>/llm/v1: callers present their workspace's Coder agent token, which coder-authz
 # checks with Coder. Upstreams: Ollama and PolyStrata on the hand-managed ollama VM, whose Proxmox
-# firewall admits only this VM (tofu/ollama_firewall.tf).
+# firewall admits only this VM (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the
+# local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
 # Migrated in place from the old pets state in Phase 5 (step 2). Hybrid storage: the rendered config is
 # the read-only baseline; servers and policies added in the UI live in SQLite on the data disk.
 # Every request's full LLM prompt and completion, and each MCP tool call's arguments, go to a
@@ -54,6 +55,13 @@ locals {
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
       # or swaps out, the chat models.
       { name = "qwen3-embedding", model = "qwen3-embedding-cpu", upstream = "ollama" },
+      # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
+      # (provider pinning and the like), so routing changes there, not here.
+      { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
+      { name = "kimi-k3", model = "moonshotai/kimi-k3.1-pro@preset/kimi-k3-locked", upstream = "openrouter" },
+      # Any other OpenRouter model, for experiments: ask for "OpenRouter/<vendor>/<model>"; no
+      # params.model, so the name minus the prefix goes upstream as is. Not in the editors' lists.
+      { name = "OpenRouter/*", upstream = "openrouter", transformation = { model = "llmRequest.model.stripPrefix(\"OpenRouter/\")" } },
     ]
   }
 }
@@ -122,6 +130,8 @@ module "mcpgw" {
     { item = "agentgateway_app/agentgateway_ui_client_secret", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-ui-client-secret - >/dev/null" },
     # PolyStrata's API key (hand-set on the ollama VM too).
     { item = "agentgateway_app/agentgateway_polystrata_api_key", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-polystrata-key - >/dev/null" },
+    # OpenRouter's API key, for the cloud comparison models.
+    { item = "agentgateway_app/openrouter_api_key", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-openrouter-key - >/dev/null" },
   ]
 
   run_after_secrets = [
