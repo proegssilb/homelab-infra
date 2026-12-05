@@ -24,6 +24,7 @@ locals {
     domain       = var.domain
     bootstrap    = ["blade02"]
     coder_target = "coder.${var.zone}:2112"
+    mcpgw_target = "mcpgw.${var.zone}:15020"
     vhosts = [for v in local.proxy_vhosts : {
       name        = v.name
       server_name = v.server_name
