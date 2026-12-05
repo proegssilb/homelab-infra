@@ -9,6 +9,11 @@ config:
     mode: hybrid
   database:
     url: sqlite:///data/data.db
+  # The request log (accessLog.database below) in its own file on the log disk: not backed up,
+  # pruned to 30 days by mcpgw-prune-logs.timer, and data.db stays small.
+  logging:
+    database:
+      url: sqlite:///logs/requests.db
 
 # Authentik's `sub` is an opaque hash, so name the caller (and their groups)
 # in every access log line. A refused tool call logs
@@ -22,11 +27,17 @@ frontendPolicies:
       # A tool that fails still answers HTTP 200 (MCP reports isError inside
       # the result), so without this a failed call logs like a success.
       tool_is_error: 'mcp.tool.result.isError'
-      # Tool arguments ('mcp.tool.arguments') are deliberately not logged:
-      # they can carry private content into Loki. Opt in per need.
+      # Tool arguments are kept out of this (journald -> Loki) log: they can
+      # carry private content. They're in the database log below only.
       # LLM routes: which workspace agent (a short hash of its Coder token,
-      # set by coder-authz) and which model. Prompts are not logged.
+      # set by coder-authz) and which model. Prompts are not in this log.
       coder_agent: 'extauthz.agent'
+    # The database log (config.logging, on mcpgw only): full LLM prompts and
+    # completions, and what each MCP tool call asked for, for 30 days.
+    database:
+      llm: full
+      add:
+        tool_arguments: 'mcp.tool.arguments'
 
 gateways:
   mcp:

@@ -1,11 +1,12 @@
 # Quadlet: agentgateway, the lab's MCP gateway (mcp.<domain>, UI at mcp-admin.<domain>, both
 # through proxy01). The config file is the read-only baseline; servers and policies added in the
-# UI live in SQLite on the data disk (hybrid storage). Secrets are Podman secrets (mcpgw.tf).
+# UI live in SQLite on the data disk (hybrid storage); the request log (full LLM prompts, tool
+# arguments) in its own SQLite file on the log disk. Secrets are Podman secrets (mcpgw.tf).
 [Unit]
 Description=agentgateway (MCP gateway)
 Wants=network-online.target coder-authz.service
 After=network-online.target coder-authz.service
-RequiresMountsFor=${data_dir}
+RequiresMountsFor=${data_dir} ${logs_dir}
 StartLimitIntervalSec=0
 
 [Container]
@@ -15,11 +16,14 @@ Network=mcpgw.network
 User=1000:1000
 PublishPort=${mcp_port}:${mcp_port}
 PublishPort=${ui_port}:${ui_port}
+# Metrics, for obs01 (mcpgw_firewall admits only it).
+PublishPort=15020:15020
 Exec=-f /config/config.yaml
 # Read-only on purpose: hybrid mode never writes the file anyway, and this makes sure nothing
 # else can.
 Volume=/etc/mcpgw/config.yaml:/config/config.yaml:ro,z
 Volume=${data_dir}/data:/data
+Volume=${logs_dir}:/logs
 Secret=mcpgw-oidc-cookie,type=env,target=OIDC_COOKIE_SECRET
 Secret=mcpgw-ui-client-secret,type=env,target=UI_CLIENT_SECRET
 Secret=mcpgw-polystrata-key,type=env,target=POLYSTRATA_API_KEY

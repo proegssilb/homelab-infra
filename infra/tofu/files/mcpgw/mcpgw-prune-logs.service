@@ -1,0 +1,15 @@
+# Deletes agentgateway's database log rows (full prompts, completions, tool arguments) older than
+# 30 days (llm_logs.py prune). The freed pages are reused, so the file stays at about 30 days'
+# size. Started by mcpgw-prune-logs.timer.
+[Unit]
+Description=Prune agentgateway's request log to 30 days
+RequiresMountsFor=/var/lib/agentgateway_logs
+
+[Service]
+Type=oneshot
+# agentgateway's uid: any journal file SQLite creates stays writable by agentgateway.
+User=1000
+Group=1000
+ExecStart=/usr/bin/python3 -I /etc/mcpgw/llm_logs.py prune --days 30
+Nice=10
+IOSchedulingClass=idle

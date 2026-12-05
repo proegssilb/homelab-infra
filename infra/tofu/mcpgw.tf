@@ -6,10 +6,15 @@
 # firewall admits only this VM (tofu/ollama_firewall.tf).
 # Migrated in place from the old pets state in Phase 5 (step 2). Hybrid storage: the rendered config is
 # the read-only baseline; servers and policies added in the UI live in SQLite on the data disk.
-#   scsi2, 5G SSD  /var/lib/agentgateway  data/ (data.db, owned by the image's uid 1000).
+# Every request's full LLM prompt and completion, and each MCP tool call's arguments, go to a
+# separate SQLite log on its own disk: kept 30 days (mcpgw-prune-logs.timer), left out of vzdump,
+# never sent to Loki. Read it on the VM with /etc/mcpgw/llm_logs.py. obs01 scrapes the metrics (:15020).
+#   scsi2, 5G SSD   /var/lib/agentgateway       data/ (data.db, owned by the image's uid 1000).
+#   scsi3, 20G HDD  /var/lib/agentgateway_logs  requests.db (not backed up: may be lost with the VM).
 
 locals {
   mcpgw_data_dir = "/var/lib/agentgateway"
+  mcpgw_logs_dir = "/var/lib/agentgateway_logs"
   mcpgw_files    = "${path.module}/files/mcpgw"
   mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b"
   mcpgw_authz    = "docker.io/library/python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
@@ -68,6 +73,8 @@ module "mcpgw" {
 
   data_disks = [
     { size = 5, datastore = "ceph-ssd-pool", mount = local.mcpgw_data_dir },
+    # The request log: prompts must never reach the backup NAS.
+    { size = 20, datastore = "ceph-hdd-pool", mount = local.mcpgw_logs_dir, owner = "1000:1000", backup = false },
   ]
 
   node_name       = local.common.node_name
@@ -86,6 +93,7 @@ module "mcpgw" {
       content = templatefile("${local.mcpgw_files}/agentgateway.container.tftpl", {
         image    = local.mcpgw_image
         data_dir = local.mcpgw_data_dir
+        logs_dir = local.mcpgw_logs_dir
         mcp_port = local.mcpgw_config.mcp_port
         ui_port  = local.mcpgw_config.ui_port
       })
@@ -94,11 +102,16 @@ module "mcpgw" {
     # Holds no secrets: they're ${VAR} references, expanded from the Podman secrets.
     { path = "/etc/mcpgw/config.yaml", content = templatefile("${local.mcpgw_files}/config.yaml.tftpl", local.mcpgw_config) },
     { path = "/etc/mcpgw/coder_authz.py", content = file("${local.mcpgw_files}/coder_authz.py") },
+    # The request log's prune (timer) and on-demand breakdown; its test stays in the repo.
+    { path = "/etc/mcpgw/llm_logs.py", content = file("${local.mcpgw_files}/llm_logs.py"), mode = "0755" },
+    { path = "/etc/systemd/system/mcpgw-prune-logs.service", content = file("${local.mcpgw_files}/mcpgw-prune-logs.service") },
+    { path = "/etc/systemd/system/mcpgw-prune-logs.timer", content = file("${local.mcpgw_files}/mcpgw-prune-logs.timer") },
     { path = "/etc/greenboot/check/required.d/50-mcpgw.sh", content = file("${local.mcpgw_files}/50-mcpgw.sh"), mode = "0755" },
   ]
 
   run = [
     "systemctl daemon-reload",
+    "systemctl enable --now mcpgw-prune-logs.timer",
     # SQLite for hybrid storage, owned by the image's uid.
     "install -d -m 0750 -o 1000 -g 1000 ${local.mcpgw_data_dir}/data",
   ]
@@ -117,7 +130,8 @@ module "mcpgw" {
   ]
 }
 
-# In: the MCP and UI ports from proxy01 only (plus admin SSH and the scrape, from the module).
+# In: the MCP and UI ports from proxy01 only, agentgateway's metrics from obs01 (plus admin SSH and
+# the node_exporter scrape, from the module).
 # Out: open (Authentik and Coder through proxy01, the ollama VM, image pulls).
 module "mcpgw_firewall" {
   source = "./modules/vm_firewall"
@@ -130,6 +144,7 @@ module "mcpgw_firewall" {
 
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = "${local.mcpgw_config.mcp_port},${local.mcpgw_config.ui_port}", source = module.proxy["proxy01"].ip, comment = "MCP and UI from the reverse proxy (mcp., mcp-admin.<domain>)" },
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = "15020", source = module.obs01.ip, comment = "agentgateway metrics scrape" },
   ]
 
   # After the first push: the push comes in on SSH before any rule exists.
