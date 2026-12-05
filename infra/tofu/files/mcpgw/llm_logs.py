@@ -229,12 +229,23 @@ def _request(db_path, log_id):
             "SELECT request_prompt_json, response_completion_json FROM request_log_payloads WHERE log_id = ?",
             (log_id,),
         ).fetchone()
+        attrs_row = con.execute("SELECT attributes_json FROM request_logs WHERE id = ?", (log_id,)).fetchone()
     finally:
         con.close()
     if req is None:
         print(f"no request {log_id}", file=sys.stderr)
         return 1
     print(" ".join(f"{k}={req[k]}" for k in req.keys()))
+    # Fields added in config.yaml.tftpl's accessLog.database (absent on older rows).
+    try:
+        attrs = json.loads(attrs_row["attributes_json"]) if attrs_row else {}
+    except (TypeError, ValueError):
+        attrs = {}
+    tools = attrs.get("tool_defs")
+    if isinstance(tools, list):
+        print(f"tool definitions: {len(tools)} ({', '.join(str(t) for t in tools)})")
+    if attrs.get("request_bytes") is not None:
+        print(f"request body={attrs['request_bytes']} bytes")
     if not req["has_payload"] or payload is None or payload["request_prompt_json"] is None:
         print("no payload")
         return 0

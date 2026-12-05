@@ -38,6 +38,12 @@ frontendPolicies:
       llm: full
       add:
         tool_arguments: 'mcp.tool.arguments'
+        # The stored prompt holds the messages only, not the tool definitions an
+        # agent resends with every request (Kilo: ~14k tokens). Their names and
+        # the whole body's size show what that gap is. Reading request.body makes
+        # agentgateway buffer it: fine at one person's traffic.
+        tool_defs: 'has(json(request.body).tools) ? json(request.body).tools.map(t, has(t.function) ? t.function.name : t.name) : []'
+        request_bytes: 'size(request.body)'
 
 gateways:
   mcp:

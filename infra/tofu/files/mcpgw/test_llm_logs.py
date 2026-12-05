@@ -65,8 +65,8 @@ class LogDB(unittest.TestCase):
         con.executescript(SCHEMA)
         con.close()
 
-    def add(self, completed, session=None, input_tokens=100, prompt=None, model="fake-model"):
-        attrs = {"agentgateway.session": session} if session else {}
+    def add(self, completed, session=None, input_tokens=100, prompt=None, model="fake-model", attrs=None):
+        attrs = dict(attrs or {}, **({"agentgateway.session": session} if session else {}))
         con = sqlite3.connect(self.db)
         with con:
             log_id = str(uuid.uuid4())
@@ -227,6 +227,14 @@ class CLI(LogDB):
         rc, out = self.run_cli("request", str(log_id))
         self.assertEqual(rc, 0)
         self.assertIn("unaccounted≈900", out)
+
+    def test_request_shows_tool_defs_and_body_size(self):
+        log_id = self.add(NOW, prompt=[{"role": "user", "parts": [{"type": "text", "text": "q"}]}],
+                          attrs={"tool_defs": ["read_file", "write_file"], "request_bytes": 54321})
+        rc, out = self.run_cli("request", str(log_id))
+        self.assertEqual(rc, 0)
+        self.assertIn("tool definitions: 2 (read_file, write_file)", out)
+        self.assertIn("request body=54321 bytes", out)
 
     def test_prune_command(self):
         self.add(NOW - timedelta(days=400))
