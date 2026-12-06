@@ -14,6 +14,10 @@ config:
   logging:
     database:
       url: sqlite:///logs/requests.db
+  # Name users in the request log and UI the way the access log does (1.8's default is
+  # jwt.email).
+  standardAttributes:
+    user: 'jwt.preferred_username'
 
 # Authentik's `sub` is an opaque hash, so name the caller (and their groups)
 # in every access log line. A refused tool call logs

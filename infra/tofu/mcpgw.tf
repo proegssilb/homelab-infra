@@ -17,7 +17,7 @@ locals {
   mcpgw_data_dir = "/var/lib/agentgateway"
   mcpgw_logs_dir = "/var/lib/agentgateway_logs"
   mcpgw_files    = "${path.module}/files/mcpgw"
-  mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b"
+  mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
   mcpgw_authz    = "docker.io/library/python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
 
   mcpgw_config = {
