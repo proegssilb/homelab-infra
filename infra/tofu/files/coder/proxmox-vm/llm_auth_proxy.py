@@ -9,6 +9,18 @@ Kilo Code and code-server point here, so no token sits in their config.
 Env: CODER_URL, CODER_AGENT_TOKEN, UPSTREAM (origin, e.g. https://mcp.<domain>),
 LISTEN_PORT (4141), EXTERNAL_AUTH_ID (authentik), TOKEN_TTL_SECONDS (60). Python stdlib only.
 Tests: ../llm_auth_proxy_test.py (not pushed to Coder).
+
+Known limits, left as is because Kilo Code and code-server Chat never hit them (review of
+2026-12-06). Look here first if another harness misbehaves through this proxy:
+- Request bodies are read by Content-Length only: a chunked request body (Transfer-Encoding)
+  reaches the gateway empty, and its unread bytes then break the keep-alive connection.
+- A response without Content-Length always gets chunked framing, even for HEAD, 204 and 304,
+  which have no body: a client reusing the connection after one of those can misread it.
+- Any path is forwarded to UPSTREAM with the user's token, not only /llm/. Harmless while no
+  other route on that host accepts coder-llm tokens (/mcp wants a different audience).
+- Any local caller gets the user's model access. That's only the owner, unless port 4141 is
+  shared through Coder's port sharing.
+- The 401-retry test checks the status, not that the resent body arrived intact.
 """
 import http.client
 import json
