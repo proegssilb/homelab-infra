@@ -148,7 +148,7 @@ llm:
     provider: ollama
     params:
       model: ${m.model}
-      baseUrl: ${ollama_url}
+      baseUrl: ${m.upstream == "ollama_gpu1" ? ollama_gpu1_url : ollama_url}
 %{ endif ~}
 %{ endif ~}
 %{ if try(m.defaults, null) != null ~}
@@ -165,3 +165,18 @@ llm:
     requestHeaders:
       remove: [x-api-key${contains(["polystrata", "openrouter"], m.upstream) ? "" : ", authorization"}]
 %{ endfor ~}
+%{ if length(llm_virtual_models) > 0 ~}
+  # A name clients ask for, routed to one of the models above (failover: same priority =
+  # picked by health and latency; lower priority tried first).
+  virtualModels:
+%{ for v in llm_virtual_models ~}
+  - name: ${v.name}
+    routing:
+      failover:
+        targets:
+%{ for t in v.targets ~}
+        - model: ${t.model}
+          priority: ${t.priority}
+%{ endfor ~}
+%{ endfor ~}
+%{ endif ~}

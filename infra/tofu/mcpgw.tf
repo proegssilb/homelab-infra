@@ -20,18 +20,21 @@ locals {
   mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
 
   mcpgw_config = {
-    mcp_port       = 3000
-    ui_port        = 4001
-    mcp_host       = "mcp.${var.domain}"
-    admin_host     = "mcp-admin.${var.domain}"
-    authentik_url  = "https://auth.${var.domain}"
-    mcp_client_id  = "agentgateway"    # Authentik clients (tofu/authentik_apps.tf)
-    ui_client_id   = "agentgateway-ui" # its secret: Bitwarden agentgateway_app/agentgateway_ui_client_secret
-    llm_client_id  = "coder-llm"       # /llm callers' tokens (Coder's external auth)
-    llm_group      = "coder-users"     # who may use the models: same people as Coder itself
-    admin_group    = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
-    ollama_url     = "http://ollama.${var.domain}:11434/v1"
-    polystrata_url = "http://ollama.${var.domain}:18081/v1"
+    mcp_port      = 3000
+    ui_port       = 4001
+    mcp_host      = "mcp.${var.domain}"
+    admin_host    = "mcp-admin.${var.domain}"
+    authentik_url = "https://auth.${var.domain}"
+    mcp_client_id = "agentgateway"    # Authentik clients (tofu/authentik_apps.tf)
+    ui_client_id  = "agentgateway-ui" # its secret: Bitwarden agentgateway_app/agentgateway_ui_client_secret
+    llm_client_id = "coder-llm"       # /llm callers' tokens (Coder's external auth)
+    llm_group     = "coder-users"     # who may use the models: same people as Coder itself
+    admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
+    # One Ollama per GPU on the ollama VM, one slot each: :11434 on GPU 0 (every Ollama model),
+    # :11436 on GPU 1 (only qwen3.8:27b, which both keep loaded). Hand-set there, like the rest.
+    ollama_url      = "http://ollama.${var.domain}:11434/v1"
+    ollama_gpu1_url = "http://ollama.${var.domain}:11436/v1"
+    polystrata_url  = "http://ollama.${var.domain}:18081/v1"
 
     # Upstream MCP servers, file-defined (the IaC half; the UI can add more on top). Each entry:
     # {name, url}. Names: lowercase, digits, '-' and '.' only.
@@ -50,7 +53,9 @@ locals {
       # intent detection). PolyStrata runs it in its own slot ("parallel": 2 in its config), so
       # these don't queue behind the planner or evict its cached conversation.
       { name = "qwen3.8-flash-next-fast", model = "qwen3.8-flash-next-iq3_s", upstream = "polystrata", overrides = { reasoning_effort = "none" } },
-      { name = "qwen3.8:27b", model = "qwen3.8:27b", upstream = "ollama" },
+      # Clients ask for qwen3.8:27b (llm_virtual_models below); these are its two copies.
+      { name = "qwen3.8:27b@gpu0", model = "qwen3.8:27b", upstream = "ollama" },
+      { name = "qwen3.8:27b@gpu1", model = "qwen3.8:27b", upstream = "ollama_gpu1" },
       { name = "qwen3.6:35b", model = "qwen3.6:35b", upstream = "ollama" },
       # Embeddings (/llm/v1/embeddings). The Ollama model is a CPU-only copy of
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
@@ -63,6 +68,12 @@ locals {
       # Any other OpenRouter model, for experiments: ask for "OpenRouter/<vendor>/<model>"; no
       # params.model, so the name minus the prefix goes upstream as is. Not in the editors' lists.
       { name = "OpenRouter/*", upstream = "openrouter", transformation = { model = "llmRequest.model.stripPrefix(\"OpenRouter/\")" } },
+    ]
+    # One name over several llm_models entries (agentgateway's llm.virtualModels, failover
+    # routing): targets at the same priority are picked by health and latency, so a request
+    # goes to the idle GPU and a dead instance is skipped. Lower priority = tried first.
+    llm_virtual_models = [
+      { name = "qwen3.8:27b", targets = [{ model = "qwen3.8:27b@gpu0", priority = 0 }, { model = "qwen3.8:27b@gpu1", priority = 0 }] },
     ]
   }
 }

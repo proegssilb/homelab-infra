@@ -1,7 +1,7 @@
 # Proxmox VM firewall on the ollama VM (VM 100 on grunt, Lab VLAN).
 #
 # The VM itself is hand-managed and isn't in any tofu state; only this fence
-# is. Ollama (11434) and PolyStrata (18081) listen on the VM's address so the
+# is. Ollama (11434 on GPU 0, 11436 on GPU 1) and PolyStrata (18081) listen on the VM's address so the
 # MCP gateway can serve them to Coder workspaces (agentgateway's `llm`
 # section, mcpgw.tf). Ollama has no authentication of its own, so
 # both model ports admit mcpgw and nobody else; everything else on the VM
@@ -13,7 +13,7 @@
 locals {
   ollama_fw_vmid     = 100
   ollama_fw_node     = "grunt"
-  ollama_model_ports = "11434,18081"
+  ollama_model_ports = "11434,11436,18081"
 }
 
 resource "proxmox_virtual_environment_firewall_options" "ollama" {
