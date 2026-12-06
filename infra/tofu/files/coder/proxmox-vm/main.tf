@@ -520,25 +520,8 @@ locals {
 # one and the /usr/local/bin link moves. gh is for issue-queue and the user's
 # own use; it has no login until the user gives it one (a bot account, never
 # their own). Pi's own updater is off (PI_OFFLINE in the agent env): pinned here.
-# rg and fd are what Pi's grep and find tools run; Pi would fetch the same
-# GitHub releases itself, but PI_OFFLINE stops that. Releases rather than apt:
-# a workspace's apt update fails on any source the cache won't serve.
 locals {
   release_tools = {
-    rg = {
-      version = "16.0.0"
-      url     = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256  = "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0"
-      root    = "ripgrep-16.0.0-x86_64-unknown-linux-musl"
-      binary  = "rg"
-    }
-    fd = {
-      version = "10.5.2"
-      url     = "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz"
-      sha256  = "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694"
-      root    = "fd-v10.5.2-x86_64-unknown-linux-musl"
-      binary  = "fd"
-    }
     pi = {
       version = "1.8.0"
       url     = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-linux-x64.tar.gz"
@@ -904,6 +887,12 @@ resource "terraform_data" "agent_install" {
       # without git should fail its build, not start. --error-on=any: apt-get
       # update otherwise exits 0 when every index fetch fails.
       "command -v git >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git >/dev/null; } || { echo 'git install failed' >&2; exit 1; }",
+      # Pi's find and grep tools use fd (Debian's binary is fdfind, which Pi
+      # also looks for) and ripgrep; Pi would download them itself, but
+      # PI_OFFLINE stops that. Not fatal: Pi runs without them (it warns at
+      # startup and those two tools are missing). No --error-on=any here: one
+      # source the cache won't serve shouldn't block these.
+      "{ command -v rg >/dev/null && command -v fdfind >/dev/null; } || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq fd-find ripgrep >/dev/null; } || echo 'warning: fd-find/ripgrep not installed (Pi find/grep tools unavailable)' >&2",
       ],
       # Pi and gh (pinned releases), Pi's extensions, and issue-queue, which
       # drives them. OpenCode was the previous template's agent: removed.
