@@ -399,24 +399,26 @@ locals {
   llm_proxy_key = "set-by-llm-auth-proxy" # ignored: the proxy replaces it
 }
 
-# ── Coding agents: OpenCode and Kilo Code on the lab's local models ────────────
+# ── Coding agents: Pi and Kilo Code on the lab's local models ──────────────────
 #
 # One model, qwen4 (Qwen4-35B-A3B on both GPUs), for every agent; qwen4-fast is
 # the same model with thinking off, for titles and summaries (Ollama's second
-# slot). OpenCode (v2) is the terminal agent and what issue-queue drives; Kilo
-# Code (a fork of OpenCode v1) is the editor extension. Same models, two config
-# formats:
+# slot). Pi is the terminal agent and what issue-queue drives; Kilo Code (a fork
+# of OpenCode) is the editor extension. Same models, two config formats:
 #
 # - Kilo: KILO_CONFIG (agent env below), merged over the user's own
 #   ~/.config/kilo/kilo.jsonc, so it can be rewritten on every start.
-# - OpenCode: the system config /etc/opencode/opencode.json, which wins over the
-#   user's ~/.config/opencode on the keys it sets (the lab provider, the default
-#   model, the provider policy); a session can still pick another model.
+# - Pi: ~/.pi/agent/models.json (the lab provider, template-owned, rewritten on
+#   every start) and the template's keys merged into ~/.pi/agent/settings.json,
+#   which Pi writes too (pi_settings.py keeps the user's own keys and packages).
 #
-# limit.context is Ollama's real window (OLLAMA_CONTEXT_LENGTH on the ollama
-# VM). Both fit each request's max_tokens into what they think is left of it,
-# counting earlier turns' reasoning, which Qwen's template drops: with a small
-# window a long session ends in a turn cut off mid-thought.
+# limit.context / contextWindow is Ollama's real window (OLLAMA_CONTEXT_LENGTH on
+# the ollama VM). Both agents fit each request's max_tokens into what they think
+# is left of it, counting reasoning Qwen's template drops, so near a full window
+# a turn ends cut off mid-thought with no answer. Kilo just errors out; Pi gets
+# two extensions: pi_lab_output_cap.ts (a fixed cap for the lab's models instead
+# of the shrinking one) and pi-continuity (an npm package, pinned below: a turn
+# cut off at the cap, an empty reply or a dropped stream gets another turn).
 locals {
   lab_context = 262144
   lab_output  = 32768
@@ -451,84 +453,98 @@ locals {
     small_model = "lab/qwen4-fast"
   })
 
-  # OpenCode v2's native format (providers/settings/capabilities, agents.title
-  # for titles, policies instead of enabled_providers).
-  opencode_config_path = "/etc/opencode/opencode.json"
-  opencode_capabilities = {
-    tools  = true
-    input  = ["text"]
-    output = ["text"]
-  }
-  opencode_config = jsonencode({
-    "$schema" = "https://opencode.ai/config.json"
-    update    = "disable" # pinned by this template
-    model     = "lab/qwen4"
-    agents    = { title = { model = "lab/qwen4-fast" } }
-    policies = [
-      { action = "provider.use", resource = "*", effect = "deny" },
-      { action = "provider.use", resource = "lab", effect = "allow" },
-    ]
+  # Pi. The provider is plain OpenAI chat completions with the compat flags set
+  # by hand (Pi guesses them from the URL, and a localhost URL looks like
+  # OpenAI's own API): reasoning_effort for thinking, no `store`, no developer
+  # role. qwen4's thinking levels are Ollama's; "off" must be mapped to "none",
+  # or Pi sends nothing and the model thinks at its default (high).
+  # maxTokens is the fixed cap pi_lab_output_cap.ts sends: 64k for qwen4 (~14
+  # min at qwen4's speed, so a runaway reply ends well before the 1 h gateway
+  # timeout).
+  pi_dir         = "/home/coder/.pi/agent"
+  pi_packages    = "/opt/pi-packages"
+  pi_cap_ext     = "${local.pi_packages}/lab-output-cap.ts"
+  pi_thinking    = { off = "none", minimal = null, xhigh = "xhigh", max = "max" }
+  pi_cloud_model = { reasoning = true, contextWindow = 131072, maxTokens = 32768 }
+  pi_models = jsonencode({
     providers = {
       lab = {
         name    = "Lab (local models)"
-        package = "@opencode/ai/providers/openai-compatible"
-        settings = {
-          baseURL       = local.llm_proxy_url
-          apiKey        = local.llm_proxy_key
-          headerTimeout = 3600000 # long prompts: prefill alone can take minutes
+        baseUrl = local.llm_proxy_url
+        api     = "openai-completions"
+        apiKey  = local.llm_proxy_key
+        compat = {
+          supportsStore           = false
+          supportsDeveloperRole   = false
+          supportsReasoningEffort = true
+          thinkingFormat          = "openai"
+          maxTokensField          = "max_tokens"
         }
-        models = {
-          "qwen4" = {
-            name = "Qwen4 35B-A3B"
-            capabilities = merge(local.opencode_capabilities, {
-              # Ollama's levels for qwen4; "none" (toggle) turns thinking off.
-              reasoning = { supported = true, toggle = true, effort = ["low", "medium", "high", "xhigh", "max"] }
-            })
-            limit = { context = local.lab_context, output = local.lab_output }
-          }
-          "qwen4-fast" = {
-            name         = "Qwen4 35B-A3B (no thinking)"
-            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = false } })
-            limit        = { context = local.lab_context, output = local.lab_output }
-          }
-          "glm-fat" = {
-            name         = "GLM 5.3 (OpenRouter)"
-            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = true } })
-            limit        = { context = 131072, output = 32768 }
-          }
-          "kimi-k3" = {
-            name         = "Kimi K3.1 Pro (OpenRouter)"
-            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = true } })
-            limit        = { context = 131072, output = 32768 }
-          }
-        }
+        models = [
+          { id = "qwen4", name = "Qwen4 35B-A3B", reasoning = true, thinkingLevelMap = local.pi_thinking, contextWindow = local.lab_context, maxTokens = 65536 },
+          { id = "qwen4-fast", name = "Qwen4 35B-A3B (no thinking)", reasoning = false, contextWindow = local.lab_context, maxTokens = local.lab_output },
+          merge(local.pi_cloud_model, { id = "glm-fat", name = "GLM 5.3 (OpenRouter)" }),
+          merge(local.pi_cloud_model, { id = "kimi-k3", name = "Kimi K3.1 Pro (OpenRouter)" }),
+        ]
       }
     }
   })
+  # Merged into ~/.pi/agent/settings.json by pi_settings.py (null removes a key).
+  # httpIdleTimeoutMs: Pi's default (5 min) is shorter than a request can wait
+  # for Ollama's slot plus prefill; the gateway chain allows 1 h.
+  pi_settings = jsonencode({
+    defaultProvider      = "lab"
+    defaultModel         = "qwen4"
+    defaultThinkingLevel = "high" # qwen4's own default, what Kilo gets
+    enabledModels        = ["lab/*"]
+    httpIdleTimeoutMs    = 3600000
+    packages             = ["${local.pi_packages}/pi-continuity/${local.pi_continuity.version}"]
+    extensions           = [local.pi_cap_ext]
+  })
+  pi_settings_off = jsonencode({ defaultProvider = null, defaultModel = null, enabledModels = null, packages = [], extensions = [] })
+
+  # Third-party Pi package, read before pinning (pure logic: no network, files or
+  # processes); its runtime import, @earendil-works/pi-ai, is supplied by Pi.
+  # Checked against npm's integrity hash when pinned.
+  pi_continuity = {
+    version = "0.5.0"
+    url     = "https://registry.npmjs.org/pi-continuity/-/pi-continuity-0.5.0.tgz"
+    sha256  = "7bced8d7b6f4d402b3b7ba54a0cbad5c22304a63657b9d91ec78735ee628ff3f"
+  }
 }
 
 # ── Tools from GitHub releases, pinned ─────────────────────────────────────────
-# Downloaded through the egress proxy and checked against the release's SHA-256,
-# into /opt/<tool>/<version> (a new pin installs beside the old one; the
-# /usr/local/bin link moves). gh is for issue-queue and the user's own use; it
-# has no login until the user gives it one (a bot account, never their own).
+# Downloaded through the egress proxy and checked against the release's SHA-256.
+# The tarball's top directory (`root`) becomes /opt/<tool>/<version> (Pi's
+# binary needs the asset files beside it); a new pin installs beside the old
+# one and the /usr/local/bin link moves. gh is for issue-queue and the user's
+# own use; it has no login until the user gives it one (a bot account, never
+# their own). Pi's own updater is off (PI_OFFLINE in the agent env): pinned here.
 locals {
   release_tools = {
-    opencode = {
-      version = "2.4.5"
-      url     = "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz"
-      sha256  = "51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff"
-      binary  = "opencode"
+    pi = {
+      version = "1.8.0"
+      url     = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-linux-x64.tar.gz"
+      sha256  = "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0"
+      root    = "pi"
+      binary  = "pi"
     }
     gh = {
       version = "2.106.1"
       url     = "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz"
       sha256  = "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
-      binary  = "gh_2.106.1_linux_amd64/bin/gh"
+      root    = "gh_2.106.1_linux_amd64"
+      binary  = "bin/gh"
     }
   }
   release_tool_installs = [for name, t in local.release_tools :
-    "test -x /opt/${name}/${t.version}/${name} || { d=$(mktemp -d) && https_proxy='${var.egress_proxy_url}' curl -fsSL --retry 3 -o $d/t.tgz '${t.url}' && echo '${t.sha256}  '$d/t.tgz | sha256sum -c --quiet && sudo install -d -m 0755 /opt/${name}/${t.version} && tar -xzf $d/t.tgz -C $d && sudo install -m 0755 $d/${t.binary} /opt/${name}/${t.version}/${name} && rm -rf $d; } && sudo ln -sfn /opt/${name}/${t.version}/${name} /usr/local/bin/${name} || { echo '${name} install failed' >&2; exit 1; }"
+    "test -x /opt/${name}/${t.version}/${t.binary} || { d=$(mktemp -d) && https_proxy='${var.egress_proxy_url}' curl -fsSL --retry 3 -o $d/t.tgz '${t.url}' && echo '${t.sha256}  '$d/t.tgz | sha256sum -c --quiet && tar -xzf $d/t.tgz -C $d && sudo rm -rf /opt/${name}/${t.version} && sudo install -d -m 0755 /opt/${name} && sudo cp -R $d/${t.root} /opt/${name}/${t.version} && rm -rf $d; } && sudo ln -sfn /opt/${name}/${t.version}/${t.binary} /usr/local/bin/${name} || { echo '${name} install failed' >&2; exit 1; }"
+  ]
+  # pi-continuity (npm tarball, top directory `package`) and the template's own
+  # extension, where pi_settings points Pi at them.
+  pi_package_installs = [
+    "test -f ${local.pi_packages}/pi-continuity/${local.pi_continuity.version}/package.json || { d=$(mktemp -d) && https_proxy='${var.egress_proxy_url}' curl -fsSL --retry 3 -o $d/t.tgz '${local.pi_continuity.url}' && echo '${local.pi_continuity.sha256}  '$d/t.tgz | sha256sum -c --quiet && tar -xzf $d/t.tgz -C $d && sudo rm -rf ${local.pi_packages}/pi-continuity/${local.pi_continuity.version} && sudo install -d -m 0755 ${local.pi_packages}/pi-continuity && sudo cp -R $d/package ${local.pi_packages}/pi-continuity/${local.pi_continuity.version} && rm -rf $d; } || { echo 'pi-continuity install failed' >&2; exit 1; }",
+    "echo '${base64encode(file("${path.module}/pi_lab_output_cap.ts"))}' | base64 -d | sudo install -m 0644 /dev/stdin ${local.pi_cap_ext}",
   ]
 }
 
@@ -596,9 +612,9 @@ resource "coder_agent" "main" {
     GIT_AUTHOR_EMAIL    = local.agent_git_email
     GIT_COMMITTER_NAME  = local.agent_git_name
     GIT_COMMITTER_EMAIL = local.agent_git_email
-    # OpenCode: pinned by the template, and the lab's models are in its config.
-    OPENCODE_DISABLE_AUTOUPDATE   = "1"
-    OPENCODE_DISABLE_MODELS_FETCH = "1"
+    # Pi: pinned by the template (no pi.dev version checks), and the lab's
+    # models are in its models.json (no model-catalog refreshes).
+    PI_OFFLINE = "1"
   }, var.llm_base_url != "" ? { KILO_CONFIG = local.kilo_config_path } : {})
 
   metadata {
@@ -872,23 +888,28 @@ resource "terraform_data" "agent_install" {
       # update otherwise exits 0 when every index fetch fails.
       "command -v git >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git >/dev/null; } || { echo 'git install failed' >&2; exit 1; }",
       ],
-      # OpenCode and gh (pinned releases), and issue-queue, which drives them.
+      # Pi and gh (pinned releases), Pi's extensions, and issue-queue, which
+      # drives them. OpenCode was the previous template's agent: removed.
       local.release_tool_installs,
+      local.pi_package_installs,
       [
+        "sudo rm -rf /opt/opencode /etc/opencode /usr/local/bin/opencode",
         "echo '${base64encode(file("${path.module}/issue_queue.py"))}' | base64 -d | sudo install -m 0755 /dev/stdin /usr/local/bin/issue-queue",
+        "echo '${base64encode(file("${path.module}/pi_settings.py"))}' | base64 -d | sudo install -D -m 0755 /dev/stdin /usr/local/libexec/pi-settings",
+        "install -d -m 0700 /home/coder/.pi ${local.pi_dir}",
       ],
       var.llm_base_url != "" ? [
         # The agents' lab config (no token in it: llm-auth-proxy adds the user's).
         "install -d -m 0700 /home/coder/.config/kilo",
         "echo '${base64encode(local.kilo_config)}' | base64 -d | install -m 0600 /dev/stdin ${local.kilo_config_path}",
-        "sudo install -d -m 0755 /etc/opencode",
-        "echo '${base64encode(local.opencode_config)}' | base64 -d | sudo install -m 0644 /dev/stdin ${local.opencode_config_path}",
+        "echo '${base64encode(local.pi_models)}' | base64 -d | install -m 0600 /dev/stdin ${local.pi_dir}/models.json",
+        "echo '${base64encode(local.pi_settings)}' | base64 -d | python3 -I /usr/local/libexec/pi-settings ${local.pi_dir}/settings.json || { echo 'pi settings failed' >&2; exit 1; }",
         # code-server Chat's models (same).
         "mkdir -p $(dirname ${local.vscode_models_path})",
         "echo '${base64encode(local.vscode_models)}' | base64 -d | install -m 0600 /dev/stdin ${local.vscode_models_path}",
         ] : [
-        "rm -f ${local.kilo_config_path}",
-        "sudo rm -f ${local.opencode_config_path}",
+        "rm -f ${local.kilo_config_path} ${local.pi_dir}/models.json",
+        "echo '${base64encode(local.pi_settings_off)}' | base64 -d | python3 -I /usr/local/libexec/pi-settings ${local.pi_dir}/settings.json",
         ], [
         "sudo install -d -m 0755 /opt/coder-agent",
         "echo '${base64encode(coder_agent.main.init_script)}' | base64 -d | sudo tee /opt/coder-agent/init >/dev/null",

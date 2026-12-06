@@ -38,14 +38,38 @@ class Pending(unittest.TestCase):
         self.assertEqual([i["number"] for i in q.pending([issue(n) for n in (1, 2, 3, 4, 5)], [], state)], [4, 5])
 
 
-class SessionId(unittest.TestCase):
-    def test_top_level_and_nested(self):
-        self.assertEqual(q.session_id(["not json\n", json.dumps({"type": "step", "sessionID": "ses_a"})]), "ses_a")
-        self.assertEqual(q.session_id([json.dumps({"type": "text", "part": {"sessionID": "ses_b"}})]), "ses_b")
+def assistant_end(stop, error=None):
+    message = {"role": "assistant", "content": [], "stopReason": stop}
+    if error:
+        message["errorMessage"] = error
+    return json.dumps({"type": "message_end", "message": message})
 
-    def test_none(self):
-        self.assertIsNone(q.session_id([]))
-        self.assertIsNone(q.session_id(["[]", json.dumps({"type": "x"})]))
+
+class PiOutput(unittest.TestCase):
+    def test_session_name_is_a_valid_pi_id(self):
+        name = q.session_name(12, 1765000000.7)
+        self.assertEqual(name, "issue-12-1765000000")
+        self.assertRegex(name, r"^[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]$")
+
+    def test_last_assistant_message_wins(self):
+        lines = ['{"type":"session","id":"x"}', "not json", assistant_end("toolUse"),
+                 json.dumps({"type": "message_end", "message": {"role": "toolResult"}}),
+                 assistant_end("length")]
+        self.assertEqual(q.run_outcome(lines), "length")
+
+    def test_error_message_and_failed_retry(self):
+        self.assertEqual(q.run_outcome([assistant_end("error", "terminated")]), "error: terminated")
+        lines = [assistant_end("error", "503"), json.dumps({"type": "auto_retry_end", "success": False,
+                                                             "finalError": "503 x3"})]
+        self.assertEqual(q.run_outcome(lines), "error: 503 x3")
+
+    def test_none_without_assistant(self):
+        self.assertIsNone(q.run_outcome([]))
+        self.assertIsNone(q.run_outcome(["[]", '{"type":"agent_start"}']))
+
+    def test_loggable_drops_token_deltas(self):
+        self.assertFalse(q.loggable('{"type":"message_update","usage":{}}\n'))
+        self.assertTrue(q.loggable(assistant_end("stop")))
 
 
 class RefuseLogin(unittest.TestCase):
