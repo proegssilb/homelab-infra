@@ -85,6 +85,18 @@ on first use.
   `backup = false` (prompts never reach the backup NAS; losing them with the VM is acceptable), 30
   days, never in Loki.
 
+### MCP and model access
+
+- **Every call through mcpgw authenticates a user through Authentik**, never a workspace or client
+  token (the rules are in CLAUDE.md, "MCP auth and policy").
+- **Coder workspaces reach the lab models as their owner** (2026-12-06): Coder holds each user's
+  Authentik token for a confidential app `coder-llm` (Coder external auth `authentik`) and refreshes
+  it; a localhost proxy in each workspace (`llm_auth_proxy.py`) fetches it from the agent API and
+  adds it to every request. Why a proxy: the editors run in the browser (code-server) and can't do
+  an OAuth login of their own, and this way no token sits in their configs. Coder checks the link
+  only when a workspace is created, not when it starts, so an expired link surfaces as the proxy's
+  401 naming the link URL, never as a failed start.
+
 ### What stays outside bootc
 
 | Thing | Why |
@@ -126,6 +138,10 @@ there: the operator brings them through Bitwarden.
 - **LLM prompts in Loki** (via the journald access log): one request can pass Loki's 256 KB line
   limit, and Loki is the lab-wide store; the content stays on mcpgw. **Shape-only logging**
   (per-message sizes, no content) was rejected by the user: it can't show *what* the context held.
+- **The workspace's Coder agent token as the models' API key** (checked by a coder-authz sidecar,
+  2026-11-17 to 2026-12-06): it authenticates a workspace, not a user. **Reusing the public
+  `agentgateway` MCP client for Coder** instead of `coder-llm`: a confidential client keeps its
+  secret on Coder's server, and a separate audience keeps `/llm` and `/mcp` tokens apart.
 
 ## Lessons (each cost an outage or a run)
 
@@ -148,6 +164,11 @@ there: the operator brings them through Bitwarden.
 - **Proxmox deletes a VM's ACLs with the VM**: replacing the workspace template dropped coder@pve's
   clone grant until the next apply. The grants are now replaced together with the template.
 - **HA VMs refuse stop-mode vzdump**: shut down, then back up in snapshot mode.
+- **Authentik: upgrade the server before the Tofu provider**, one major at a time: the 2026.8
+  provider couldn't even plan against a 2026.5 server (a field the old API lacks). Dump its
+  Postgres first.
+- **agentgateway 1.8 names request-log users by `jwt.email`**: `config.standardAttributes.user`
+  pins `preferred_username`, matching the access log.
 - **Protection doesn't cover a delete through the storage API.** Detaching `scsi1` drops it from
   the boot order (`reinstall-os.py` restores it).
 - **CPU type `host` breaks live migration** between dissimilar nodes; HA falls back to stop+start.
