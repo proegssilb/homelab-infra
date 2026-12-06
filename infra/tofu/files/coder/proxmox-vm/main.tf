@@ -171,7 +171,7 @@ variable "no_proxy" {
 }
 
 variable "llm_base_url" {
-  description = "OpenAI-compatible base URL of the lab's local models (agentgateway on mcpgw), e.g. https://mcp.example.com/llm/v1. The workspace's own agent token is the API key. Empty: no Kilo Code config is written."
+  description = "OpenAI-compatible base URL of the lab's local models (agentgateway on mcpgw), e.g. https://mcp.example.com/llm/v1. Called through the workspace's llm-auth-proxy with the owner's Authentik token. Empty: no Kilo Code config or proxy."
   type        = string
   default     = ""
 }
@@ -380,17 +380,32 @@ resource "forgejo_deploy_key" "workspace" {
   read_only     = false
 }
 
+# ── Lab models as the workspace's owner ────────────────────────────────────────
+# agentgateway's LLM routes on mcpgw take the *user's* Authentik token (app
+# coder-llm), never a workspace token. The owner links Authentik once in Coder
+# (external auth "authentik", asked for below); Coder keeps and refreshes the
+# token. llm-auth-proxy (llm_auth_proxy.py, 127.0.0.1:4141) fetches it from the
+# agent API and adds it to each request, so Kilo Code and code-server Chat point
+# at the proxy and hold no token at all.
+data "coder_external_auth" "authentik" {
+  count = var.llm_base_url != "" ? 1 : 0
+  id    = "authentik"
+}
+
+locals {
+  # "https://mcp.example.com/llm/v1" -> origin "https://mcp.example.com", path "/llm/v1".
+  llm_url_parts = var.llm_base_url != "" ? regex("^(https?://[^/]+)(.*)$", var.llm_base_url) : ["", ""]
+  llm_proxy_url = "http://127.0.0.1:4141${local.llm_url_parts[1]}"
+  llm_proxy_key = "set-by-llm-auth-proxy" # ignored: the proxy replaces it
+}
+
 # ── Coding agent: Kilo Code on the lab's local models ──────────────────────────
-# Kilo Code (code-server extension) talks to agentgateway's LLM routes on mcpgw,
-# which take this workspace's Coder agent token as the API key and check it with
-# Coder (roles/agentgateway, coder_authz.py). The token is the one the agent
-# runs with, so the key lives and dies with the workspace build.
 #
 # Agents: build (qwen3.6, fast MoE: executes plans), plan (Flash-Next on
 # PolyStrata: plans bigger, less-defined tasks) and solo (qwen3.8 dense, the
 # "just do it" default). The file is KILO_CONFIG (agent env below), merged over
 # the user's own ~/.config/kilo/kilo.jsonc, so it can be rewritten on every
-# start (new token) without clobbering their settings.
+# start without clobbering their settings.
 locals {
   kilo_config_path = "/home/coder/.config/kilo/lab.jsonc"
   kilo_model       = { tool_call = true, reasoning = true, limit = { context = 131072, output = 32768 } }
@@ -404,8 +419,8 @@ locals {
         npm  = "@ai-sdk/openai-compatible"
         name = "Lab (local models)"
         options = {
-          baseURL = var.llm_base_url
-          apiKey  = coder_agent.main.token
+          baseURL = local.llm_proxy_url
+          apiKey  = local.llm_proxy_key
           timeout = 3600000 # long prompts: prefill alone can take minutes
         }
         models = {
@@ -439,9 +454,9 @@ locals {
 
 # ── code-server's built-in Chat on the same models ─────────────────────────────
 # A Custom Endpoint ("vendor": "customendpoint") in the profile's
-# chatLanguageModels.json, keyed with this build's agent token like Kilo above,
-# so the file is rewritten on every build (models added to it by hand in the UI
-# don't survive a rebuild). The utility settings (titles, commit messages,
+# chatLanguageModels.json, through llm-auth-proxy like Kilo above. The file is
+# rewritten on every build (models added to it by hand in the UI don't survive
+# a rebuild). The utility settings (titles, commit messages,
 # intent detection) take "<vendor>/<model id>"; they point at Flash-Next without
 # thinking. Without them, a signed-out code-server leaves those features off.
 locals {
@@ -449,7 +464,7 @@ locals {
   vscode_models = jsonencode([{
     name   = "Lab (local models)"
     vendor = "customendpoint"
-    apiKey = coder_agent.main.token
+    apiKey = local.llm_proxy_key
     models = [for id, name in {
       "qwen3.8:27b"             = "Qwen3.8 27B (dense)"
       "qwen3.6:35b"             = "Qwen3.6 35B (MoE, fast)"
@@ -460,7 +475,7 @@ locals {
       } : {
       id              = id
       name            = name
-      url             = var.llm_base_url
+      url             = local.llm_proxy_url
       toolCalling     = true
       vision          = false
       maxInputTokens  = 98304
@@ -776,10 +791,10 @@ resource "terraform_data" "agent_install" {
       # update otherwise exits 0 when every index fetch fails.
       "command -v git >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git >/dev/null; } || { echo 'git install failed' >&2; exit 1; }",
       ], var.llm_base_url != "" ? [
-      # Kilo Code's lab config (holds this build's agent token: 0600).
+      # Kilo Code's lab config (no token in it: llm-auth-proxy adds the user's).
       "install -d -m 0700 /home/coder/.config/kilo",
       "echo '${base64encode(local.kilo_config)}' | base64 -d | install -m 0600 /dev/stdin ${local.kilo_config_path}",
-      # code-server Chat's models (same token: 0600).
+      # code-server Chat's models (same).
       "mkdir -p $(dirname ${local.vscode_models_path})",
       "echo '${base64encode(local.vscode_models)}' | base64 -d | install -m 0600 /dev/stdin ${local.vscode_models_path}",
       ] : [
@@ -790,10 +805,23 @@ resource "terraform_data" "agent_install" {
       "sudo chmod 0755 /opt/coder-agent/init",
       "echo 'CODER_AGENT_TOKEN=${coder_agent.main.token}' | sudo install -m 0600 /dev/stdin /opt/coder-agent/env",
       "printf '%s\\n' '[Unit]' 'Description=Coder agent' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'ExecStart=/opt/coder-agent/init' 'Restart=always' 'RestartSec=10' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/coder-agent.service >/dev/null",
+      ], var.llm_base_url != "" ? [
+      # llm-auth-proxy: reads the agent token from the same env file, so it's
+      # restarted below, after that file is rewritten.
+      "sudo install -d -m 0755 /opt/llm-auth-proxy",
+      "echo '${base64encode(file("${path.module}/llm_auth_proxy.py"))}' | base64 -d | sudo install -m 0644 /dev/stdin /opt/llm-auth-proxy/llm_auth_proxy.py",
+      "printf '%s\\n' '[Unit]' 'Description=Lab models auth proxy (adds the owner Authentik token)' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'Environment=CODER_URL=${data.coder_workspace.me.access_url}' 'Environment=UPSTREAM=${local.llm_url_parts[0]}' 'ExecStart=/usr/bin/python3 -I /opt/llm-auth-proxy/llm_auth_proxy.py' 'Restart=always' 'RestartSec=5' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/llm-auth-proxy.service >/dev/null",
+      ] : [
+      "sudo systemctl disable --now llm-auth-proxy >/dev/null 2>&1 || true",
+      "sudo rm -f /etc/systemd/system/llm-auth-proxy.service",
+      ], [
       "sudo systemctl daemon-reload",
       "sudo systemctl enable coder-agent >/dev/null 2>&1",
       "sudo systemctl restart coder-agent",
-    ])
+      ], var.llm_base_url != "" ? [
+      "sudo systemctl enable llm-auth-proxy >/dev/null 2>&1",
+      "sudo systemctl restart llm-auth-proxy",
+    ] : [])
   }
 }
 
