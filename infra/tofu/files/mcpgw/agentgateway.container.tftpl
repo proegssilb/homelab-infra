@@ -4,8 +4,8 @@
 # arguments) in its own SQLite file on the log disk. Secrets are Podman secrets (mcpgw.tf).
 [Unit]
 Description=agentgateway (MCP gateway)
-Wants=network-online.target coder-authz.service
-After=network-online.target coder-authz.service
+Wants=network-online.target
+After=network-online.target
 RequiresMountsFor=${data_dir} ${logs_dir}
 StartLimitIntervalSec=0
 

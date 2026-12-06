@@ -1,8 +1,8 @@
 # mcpgw: agentgateway, the lab's MCP gateway (mcp.<domain> for MCP clients, its UI at
 # mcp-admin.<domain>, both through proxy01): Authentik login for MCP clients, per-tool CEL rules,
 # upstream MCP servers. It also serves the lab's local models to Coder workspaces at
-# mcp.<domain>/llm/v1: callers present their workspace's Coder agent token, which coder-authz
-# checks with Coder. Upstreams: Ollama and PolyStrata on the hand-managed ollama VM, whose Proxmox
+# mcp.<domain>/llm/v1: callers present their user's Authentik token (app coder-llm, which Coder
+# holds per user and each workspace's llm-auth-proxy adds), limited to llm_group. Upstreams: Ollama and PolyStrata on the hand-managed ollama VM, whose Proxmox
 # firewall admits only this VM (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the
 # local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
 # Hybrid storage: the rendered config is the read-only baseline; servers and policies added in the UI
@@ -18,7 +18,6 @@ locals {
   mcpgw_logs_dir = "/var/lib/agentgateway_logs"
   mcpgw_files    = "${path.module}/files/mcpgw"
   mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
-  mcpgw_authz    = "docker.io/library/python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
 
   mcpgw_config = {
     mcp_port       = 3000
@@ -28,6 +27,8 @@ locals {
     authentik_url  = "https://auth.${var.domain}"
     mcp_client_id  = "agentgateway"    # Authentik clients (tofu/authentik_apps.tf)
     ui_client_id   = "agentgateway-ui" # its secret: Bitwarden agentgateway_app/agentgateway_ui_client_secret
+    llm_client_id  = "coder-llm"       # /llm callers' tokens (Coder's external auth)
+    llm_group      = "coder-users"     # who may use the models: same people as Coder itself
     admin_group    = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
     ollama_url     = "http://ollama.${var.domain}:11434/v1"
     polystrata_url = "http://ollama.${var.domain}:18081/v1"
@@ -106,10 +107,8 @@ module "mcpgw" {
         ui_port  = local.mcpgw_config.ui_port
       })
     },
-    { path = "/etc/containers/systemd/coder-authz.container", content = templatefile("${local.mcpgw_files}/coder-authz.container.tftpl", { image = local.mcpgw_authz, coder_url = "https://dev.${var.domain}" }) },
     # Holds no secrets: they're ${VAR} references, expanded from the Podman secrets.
     { path = "/etc/mcpgw/config.yaml", content = templatefile("${local.mcpgw_files}/config.yaml.tftpl", local.mcpgw_config) },
-    { path = "/etc/mcpgw/coder_authz.py", content = file("${local.mcpgw_files}/coder_authz.py") },
     # The request log's prune (timer) and on-demand breakdown; its test stays in the repo.
     { path = "/etc/mcpgw/llm_logs.py", content = file("${local.mcpgw_files}/llm_logs.py"), mode = "0755" },
     { path = "/etc/systemd/system/mcpgw-prune-logs.service", content = file("${local.mcpgw_files}/mcpgw-prune-logs.service") },
@@ -118,7 +117,11 @@ module "mcpgw" {
   ]
 
   run = [
+    # coder-authz (the old /llm check, replaced by jwtAuth): gone from VMs that had it.
+    "systemctl stop coder-authz.service 2>/dev/null || true",
+    "rm -f /etc/containers/systemd/coder-authz.container /etc/mcpgw/coder_authz.py",
     "systemctl daemon-reload",
+    "systemctl reset-failed coder-authz.service 2>/dev/null || true",
     "systemctl enable --now mcpgw-prune-logs.timer",
     # SQLite for hybrid storage, owned by the image's uid.
     "install -d -m 0750 -o 1000 -g 1000 ${local.mcpgw_data_dir}/data",
@@ -135,9 +138,13 @@ module "mcpgw" {
   ]
 
   run_after_secrets = [
-    "systemctl restart coder-authz.service agentgateway.service",
+    "systemctl restart agentgateway.service",
     "for i in $(seq 60); do [ \"$(curl -s -o /dev/null -w '%%{http_code}' --max-time 5 http://127.0.0.1:4001/)\" != 000 ] && break; sleep 2; done; [ \"$(curl -s -o /dev/null -w '%%{http_code}' --max-time 5 http://127.0.0.1:4001/)\" != 000 ]",
   ]
+
+  # agentgateway won't start until it can fetch coder-llm's JWKS (/llm's jwtAuth), so on an
+  # empty cluster the push waits for that Authentik app.
+  depends_on = [authentik_application.coder_llm]
 }
 
 # In: the MCP and UI ports from proxy01 only, agentgateway's metrics from obs01 (plus admin SSH and

@@ -1,3 +1,4 @@
-# Quadlet: the private network agentgateway reaches coder-authz on (by container name).
+# Quadlet: agentgateway's own Podman network (it once shared it with the coder-authz sidecar,
+# removed 2026-12; kept so the container's networking didn't change).
 [Network]
 NetworkName=mcpgw
