@@ -13,7 +13,7 @@
 locals {
   # Coder migrates its schema when a new version starts, and there's no going back from that but
   # a restore: before bumping, run a dump on coderdb (systemctl start homelab-pg-dump@postgres).
-  coder_image    = "ghcr.io/coder/coder:v2.38.6@sha256:c9245405c482ede17699d65deb8c21488a17feff5497fc84d6a350c395da2bdd"
+  coder_image    = "ghcr.io/coder/coder:v2.39.5@sha256:40fade40473a8a143d762f8ba0be07c0239be9932651f22046c0c0b21800552d"
   coder_files    = "${path.module}/files/coder"
   coder_template = "proxmox-vm"
 
