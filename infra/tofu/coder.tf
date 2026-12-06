@@ -75,6 +75,8 @@ module "coder" {
     { path = "/etc/coder/templates/${local.coder_template}/main.tf", content = file("${local.coder_files}/${local.coder_template}/main.tf") },
     # Installed into each workspace by the template (its test, llm_auth_proxy_test.py, stays here).
     { path = "/etc/coder/templates/${local.coder_template}/llm_auth_proxy.py", content = file("${local.coder_files}/${local.coder_template}/llm_auth_proxy.py") },
+    # The same for issue-queue (its test, issue_queue_test.py, stays here too).
+    { path = "/etc/coder/templates/${local.coder_template}/issue_queue.py", content = file("${local.coder_files}/${local.coder_template}/issue_queue.py") },
     { path = "/etc/coder/templates/${local.coder_template}.vars.yml", content = join("", [for k, v in local.coder_template_vars : "${k}: ${jsonencode(tostring(v))}\n"]) },
     { path = "/etc/coder/setup.json", content = jsonencode({ admin_username = "coder-admin", admin_email = "coder-admin@${var.domain}", template = local.coder_template }) },
     { path = "/etc/coder/coder-setup.py", content = file("${local.coder_files}/coder-setup.py"), mode = "0755" },

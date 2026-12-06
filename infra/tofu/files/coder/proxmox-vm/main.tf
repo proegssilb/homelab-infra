@@ -399,16 +399,31 @@ locals {
   llm_proxy_key = "set-by-llm-auth-proxy" # ignored: the proxy replaces it
 }
 
-# ── Coding agent: Kilo Code on the lab's local models ──────────────────────────
+# ── Coding agents: OpenCode and Kilo Code on the lab's local models ────────────
 #
-# Agents: build (qwen3.6, fast MoE: executes plans), plan (Flash-Next on
-# PolyStrata: plans bigger, less-defined tasks) and solo (qwen3.8 dense, the
-# "just do it" default). The file is KILO_CONFIG (agent env below), merged over
-# the user's own ~/.config/kilo/kilo.jsonc, so it can be rewritten on every
-# start without clobbering their settings.
+# One model, qwen4 (Qwen4-35B-A3B on both GPUs), for every agent; qwen4-fast is
+# the same model with thinking off, for titles and summaries (Ollama's second
+# slot). OpenCode (v2) is the terminal agent and what issue-queue drives; Kilo
+# Code (a fork of OpenCode v1) is the editor extension. Same models, two config
+# formats:
+#
+# - Kilo: KILO_CONFIG (agent env below), merged over the user's own
+#   ~/.config/kilo/kilo.jsonc, so it can be rewritten on every start.
+# - OpenCode: the system config /etc/opencode/opencode.json, which wins over the
+#   user's ~/.config/opencode on the keys it sets (the lab provider, the default
+#   model, the provider policy); a session can still pick another model.
+#
+# limit.context is Ollama's real window (OLLAMA_CONTEXT_LENGTH on the ollama
+# VM). Both fit each request's max_tokens into what they think is left of it,
+# counting earlier turns' reasoning, which Qwen's template drops: with a small
+# window a long session ends in a turn cut off mid-thought.
 locals {
+  lab_context = 262144
+  lab_output  = 32768
+
   kilo_config_path = "/home/coder/.config/kilo/lab.jsonc"
-  kilo_model       = { tool_call = true, reasoning = true, limit = { context = 131072, output = 32768 } }
+  kilo_model       = { tool_call = true, reasoning = true, limit = { context = local.lab_context, output = local.lab_output } }
+  kilo_cloud_model = merge(local.kilo_model, { limit = { context = 131072, output = 32768 } })
   kilo_config = jsonencode({
     "$schema"         = "https://app.kilo.ai/config.json"
     enabled_providers = ["lab"]
@@ -424,40 +439,105 @@ locals {
           timeout = 3600000 # long prompts: prefill alone can take minutes
         }
         models = {
-          "qwen3.8:27b"        = merge(local.kilo_model, { name = "Qwen3.8 27B (dense)" })
-          "qwen3.6:35b"        = merge(local.kilo_model, { name = "Qwen3.6 35B (MoE, fast)" })
-          "qwen3.8-flash-next" = merge(local.kilo_model, { name = "Qwen3.8 Flash-Next (planner)" })
-          # Same model, thinking off (the gateway forces reasoning_effort none),
-          # in PolyStrata's second slot: titles and summaries don't queue
-          # behind the planner or evict Ollama's cached conversations.
-          "qwen3.8-flash-next-fast" = merge(local.kilo_model, { name = "Qwen3.8 Flash-Next (fast, no thinking)", reasoning = false })
+          "qwen4"      = merge(local.kilo_model, { name = "Qwen4 35B-A3B" })
+          "qwen4-fast" = merge(local.kilo_model, { name = "Qwen4 35B-A3B (no thinking)", reasoning = false })
           # Cloud comparison models through OpenRouter (mcpgw's llm_models).
-          "glm-fat" = merge(local.kilo_model, { name = "GLM 5.3 (OpenRouter)" })
-          "kimi-k3" = merge(local.kilo_model, { name = "Kimi K3.1 Pro (OpenRouter)" })
+          "glm-fat" = merge(local.kilo_cloud_model, { name = "GLM 5.3 (OpenRouter)" })
+          "kimi-k3" = merge(local.kilo_cloud_model, { name = "Kimi K3.1 Pro (OpenRouter)" })
         }
       }
     }
-    model         = "lab/qwen3.8:27b"
-    small_model   = "lab/qwen3.8-flash-next-fast"
-    default_agent = "solo"
-    agent = {
-      plan  = { model = "lab/qwen3.8-flash-next" }
-      build = { model = "lab/qwen3.6:35b" }
-      solo = {
-        description = "Just do it: one capable model, no separate plan"
-        mode        = "primary"
-        model       = "lab/qwen3.8:27b"
+    model       = "lab/qwen4"
+    small_model = "lab/qwen4-fast"
+  })
+
+  # OpenCode v2's native format (providers/settings/capabilities, agents.title
+  # for titles, policies instead of enabled_providers).
+  opencode_config_path = "/etc/opencode/opencode.json"
+  opencode_capabilities = {
+    tools  = true
+    input  = ["text"]
+    output = ["text"]
+  }
+  opencode_config = jsonencode({
+    "$schema" = "https://opencode.ai/config.json"
+    update    = "disable" # pinned by this template
+    model     = "lab/qwen4"
+    agents    = { title = { model = "lab/qwen4-fast" } }
+    policies = [
+      { action = "provider.use", resource = "*", effect = "deny" },
+      { action = "provider.use", resource = "lab", effect = "allow" },
+    ]
+    providers = {
+      lab = {
+        name    = "Lab (local models)"
+        package = "@opencode/ai/providers/openai-compatible"
+        settings = {
+          baseURL       = local.llm_proxy_url
+          apiKey        = local.llm_proxy_key
+          headerTimeout = 3600000 # long prompts: prefill alone can take minutes
+        }
+        models = {
+          "qwen4" = {
+            name = "Qwen4 35B-A3B"
+            capabilities = merge(local.opencode_capabilities, {
+              # Ollama's levels for qwen4; "none" (toggle) turns thinking off.
+              reasoning = { supported = true, toggle = true, effort = ["low", "medium", "high", "xhigh", "max"] }
+            })
+            limit = { context = local.lab_context, output = local.lab_output }
+          }
+          "qwen4-fast" = {
+            name         = "Qwen4 35B-A3B (no thinking)"
+            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = false } })
+            limit        = { context = local.lab_context, output = local.lab_output }
+          }
+          "glm-fat" = {
+            name         = "GLM 5.3 (OpenRouter)"
+            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = true } })
+            limit        = { context = 131072, output = 32768 }
+          }
+          "kimi-k3" = {
+            name         = "Kimi K3.1 Pro (OpenRouter)"
+            capabilities = merge(local.opencode_capabilities, { reasoning = { supported = true } })
+            limit        = { context = 131072, output = 32768 }
+          }
+        }
       }
     }
   })
 }
 
+# ── Tools from GitHub releases, pinned ─────────────────────────────────────────
+# Downloaded through the egress proxy and checked against the release's SHA-256,
+# into /opt/<tool>/<version> (a new pin installs beside the old one; the
+# /usr/local/bin link moves). gh is for issue-queue and the user's own use; it
+# has no login until the user gives it one (a bot account, never their own).
+locals {
+  release_tools = {
+    opencode = {
+      version = "2.4.5"
+      url     = "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz"
+      sha256  = "51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff"
+      binary  = "opencode"
+    }
+    gh = {
+      version = "2.106.1"
+      url     = "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz"
+      sha256  = "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
+      binary  = "gh_2.106.1_linux_amd64/bin/gh"
+    }
+  }
+  release_tool_installs = [for name, t in local.release_tools :
+    "test -x /opt/${name}/${t.version}/${name} || { d=$(mktemp -d) && https_proxy='${var.egress_proxy_url}' curl -fsSL --retry 3 -o $d/t.tgz '${t.url}' && echo '${t.sha256}  '$d/t.tgz | sha256sum -c --quiet && sudo install -d -m 0755 /opt/${name}/${t.version} && tar -xzf $d/t.tgz -C $d && sudo install -m 0755 $d/${t.binary} /opt/${name}/${t.version}/${name} && rm -rf $d; } && sudo ln -sfn /opt/${name}/${t.version}/${name} /usr/local/bin/${name} || { echo '${name} install failed' >&2; exit 1; }"
+  ]
+}
+
 # ── code-server's built-in Chat on the same models ─────────────────────────────
 # A Custom Endpoint ("vendor": "customendpoint") in the profile's
-# chatLanguageModels.json, through llm-auth-proxy like Kilo above. The file is
-# rewritten on every build (models added to it by hand in the UI don't survive
+# chatLanguageModels.json, through llm-auth-proxy like the agents above. The file
+# is rewritten on every build (models added to it by hand in the UI don't survive
 # a rebuild). The utility settings (titles, commit messages,
-# intent detection) take "<vendor>/<model id>"; they point at Flash-Next without
+# intent detection) take "<vendor>/<model id>"; they point at qwen4 without
 # thinking. Without them, a signed-out code-server leaves those features off.
 locals {
   vscode_models_path = "/home/coder/.local/share/code-server/User/chatLanguageModels.json"
@@ -466,23 +546,21 @@ locals {
     vendor = "customendpoint"
     apiKey = local.llm_proxy_key
     models = [for id, name in {
-      "qwen3.8:27b"             = "Qwen3.8 27B (dense)"
-      "qwen3.6:35b"             = "Qwen3.6 35B (MoE, fast)"
-      "qwen3.8-flash-next"      = "Qwen3.8 Flash-Next (planner)"
-      "qwen3.8-flash-next-fast" = "Qwen3.8 Flash-Next (fast, no thinking)"
-      "glm-fat"                 = "GLM 5.3 (OpenRouter)"
-      "kimi-k3"                 = "Kimi K3.1 Pro (OpenRouter)"
+      "qwen4"      = "Qwen4 35B-A3B"
+      "qwen4-fast" = "Qwen4 35B-A3B (no thinking)"
+      "glm-fat"    = "GLM 5.3 (OpenRouter)"
+      "kimi-k3"    = "Kimi K3.1 Pro (OpenRouter)"
       } : {
       id              = id
       name            = name
       url             = local.llm_proxy_url
       toolCalling     = true
       vision          = false
-      maxInputTokens  = 98304
+      maxInputTokens  = 229376
       maxOutputTokens = 32768
     }]
   }])
-  vscode_utility_model = "customendpoint/qwen3.8-flash-next-fast"
+  vscode_utility_model = "customendpoint/qwen4-fast"
 }
 
 # ── Agent ──────────────────────────────────────────────────────────────────────
@@ -518,6 +596,9 @@ resource "coder_agent" "main" {
     GIT_AUTHOR_EMAIL    = local.agent_git_email
     GIT_COMMITTER_NAME  = local.agent_git_name
     GIT_COMMITTER_EMAIL = local.agent_git_email
+    # OpenCode: pinned by the template, and the lab's models are in its config.
+    OPENCODE_DISABLE_AUTOUPDATE   = "1"
+    OPENCODE_DISABLE_MODELS_FETCH = "1"
   }, var.llm_base_url != "" ? { KILO_CONFIG = local.kilo_config_path } : {})
 
   metadata {
@@ -790,37 +871,46 @@ resource "terraform_data" "agent_install" {
       # without git should fail its build, not start. --error-on=any: apt-get
       # update otherwise exits 0 when every index fetch fails.
       "command -v git >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git >/dev/null; } || { echo 'git install failed' >&2; exit 1; }",
-      ], var.llm_base_url != "" ? [
-      # Kilo Code's lab config (no token in it: llm-auth-proxy adds the user's).
-      "install -d -m 0700 /home/coder/.config/kilo",
-      "echo '${base64encode(local.kilo_config)}' | base64 -d | install -m 0600 /dev/stdin ${local.kilo_config_path}",
-      # code-server Chat's models (same).
-      "mkdir -p $(dirname ${local.vscode_models_path})",
-      "echo '${base64encode(local.vscode_models)}' | base64 -d | install -m 0600 /dev/stdin ${local.vscode_models_path}",
-      ] : [
-      "rm -f ${local.kilo_config_path}",
-      ], [
-      "sudo install -d -m 0755 /opt/coder-agent",
-      "echo '${base64encode(coder_agent.main.init_script)}' | base64 -d | sudo tee /opt/coder-agent/init >/dev/null",
-      "sudo chmod 0755 /opt/coder-agent/init",
-      "echo 'CODER_AGENT_TOKEN=${coder_agent.main.token}' | sudo install -m 0600 /dev/stdin /opt/coder-agent/env",
-      "printf '%s\\n' '[Unit]' 'Description=Coder agent' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'ExecStart=/opt/coder-agent/init' 'Restart=always' 'RestartSec=10' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/coder-agent.service >/dev/null",
-      ], var.llm_base_url != "" ? [
-      # llm-auth-proxy: reads the agent token from the same env file, so it's
-      # restarted below, after that file is rewritten.
-      "sudo install -d -m 0755 /opt/llm-auth-proxy",
-      "echo '${base64encode(file("${path.module}/llm_auth_proxy.py"))}' | base64 -d | sudo install -m 0644 /dev/stdin /opt/llm-auth-proxy/llm_auth_proxy.py",
-      "printf '%s\\n' '[Unit]' 'Description=Lab models auth proxy (adds the owner Authentik token)' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'Environment=CODER_URL=${data.coder_workspace.me.access_url}' 'Environment=UPSTREAM=${local.llm_url_parts[0]}' 'ExecStart=/usr/bin/python3 -I /opt/llm-auth-proxy/llm_auth_proxy.py' 'Restart=always' 'RestartSec=5' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/llm-auth-proxy.service >/dev/null",
-      ] : [
-      "sudo systemctl disable --now llm-auth-proxy >/dev/null 2>&1 || true",
-      "sudo rm -f /etc/systemd/system/llm-auth-proxy.service",
-      ], [
-      "sudo systemctl daemon-reload",
-      "sudo systemctl enable coder-agent >/dev/null 2>&1",
-      "sudo systemctl restart coder-agent",
-      ], var.llm_base_url != "" ? [
-      "sudo systemctl enable llm-auth-proxy >/dev/null 2>&1",
-      "sudo systemctl restart llm-auth-proxy",
+      ],
+      # OpenCode and gh (pinned releases), and issue-queue, which drives them.
+      local.release_tool_installs,
+      [
+        "echo '${base64encode(file("${path.module}/issue_queue.py"))}' | base64 -d | sudo install -m 0755 /dev/stdin /usr/local/bin/issue-queue",
+      ],
+      var.llm_base_url != "" ? [
+        # The agents' lab config (no token in it: llm-auth-proxy adds the user's).
+        "install -d -m 0700 /home/coder/.config/kilo",
+        "echo '${base64encode(local.kilo_config)}' | base64 -d | install -m 0600 /dev/stdin ${local.kilo_config_path}",
+        "sudo install -d -m 0755 /etc/opencode",
+        "echo '${base64encode(local.opencode_config)}' | base64 -d | sudo install -m 0644 /dev/stdin ${local.opencode_config_path}",
+        # code-server Chat's models (same).
+        "mkdir -p $(dirname ${local.vscode_models_path})",
+        "echo '${base64encode(local.vscode_models)}' | base64 -d | install -m 0600 /dev/stdin ${local.vscode_models_path}",
+        ] : [
+        "rm -f ${local.kilo_config_path}",
+        "sudo rm -f ${local.opencode_config_path}",
+        ], [
+        "sudo install -d -m 0755 /opt/coder-agent",
+        "echo '${base64encode(coder_agent.main.init_script)}' | base64 -d | sudo tee /opt/coder-agent/init >/dev/null",
+        "sudo chmod 0755 /opt/coder-agent/init",
+        "echo 'CODER_AGENT_TOKEN=${coder_agent.main.token}' | sudo install -m 0600 /dev/stdin /opt/coder-agent/env",
+        "printf '%s\\n' '[Unit]' 'Description=Coder agent' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'ExecStart=/opt/coder-agent/init' 'Restart=always' 'RestartSec=10' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/coder-agent.service >/dev/null",
+        ], var.llm_base_url != "" ? [
+        # llm-auth-proxy: reads the agent token from the same env file, so it's
+        # restarted below, after that file is rewritten.
+        "sudo install -d -m 0755 /opt/llm-auth-proxy",
+        "echo '${base64encode(file("${path.module}/llm_auth_proxy.py"))}' | base64 -d | sudo install -m 0644 /dev/stdin /opt/llm-auth-proxy/llm_auth_proxy.py",
+        "printf '%s\\n' '[Unit]' 'Description=Lab models auth proxy (adds the owner Authentik token)' 'After=network-online.target' 'Wants=network-online.target' '[Service]' 'User=coder' 'EnvironmentFile=/opt/coder-agent/env' 'Environment=CODER_URL=${data.coder_workspace.me.access_url}' 'Environment=UPSTREAM=${local.llm_url_parts[0]}' 'ExecStart=/usr/bin/python3 -I /opt/llm-auth-proxy/llm_auth_proxy.py' 'Restart=always' 'RestartSec=5' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/llm-auth-proxy.service >/dev/null",
+        ] : [
+        "sudo systemctl disable --now llm-auth-proxy >/dev/null 2>&1 || true",
+        "sudo rm -f /etc/systemd/system/llm-auth-proxy.service",
+        ], [
+        "sudo systemctl daemon-reload",
+        "sudo systemctl enable coder-agent >/dev/null 2>&1",
+        "sudo systemctl restart coder-agent",
+        ], var.llm_base_url != "" ? [
+        "sudo systemctl enable llm-auth-proxy >/dev/null 2>&1",
+        "sudo systemctl restart llm-auth-proxy",
     ] : [])
   }
 }

@@ -30,11 +30,10 @@ locals {
     llm_client_id = "coder-llm"       # /llm callers' tokens (Coder's external auth)
     llm_group     = "coder-users"     # who may use the models: same people as Coder itself
     admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
-    # One Ollama per GPU on the ollama VM, one slot each: :11434 on GPU 0 (every Ollama model),
-    # :11436 on GPU 1 (only qwen3.8:27b, which both keep loaded). Hand-set there, like the rest.
-    ollama_url      = "http://ollama.${var.domain}:11434/v1"
-    ollama_gpu1_url = "http://ollama.${var.domain}:11436/v1"
-    polystrata_url  = "http://ollama.${var.domain}:18081/v1"
+    # One Ollama on the ollama VM, across both GPUs (qwen4 doesn't fit one card), one slot.
+    # Hand-set there, like the rest.
+    ollama_url     = "http://ollama.${var.domain}:11434/v1"
+    polystrata_url = "http://ollama.${var.domain}:18081/v1"
 
     # Upstream MCP servers, file-defined (the IaC half; the UI can add more on top). Each entry:
     # {name, url}. Names: lowercase, digits, '-' and '.' only.
@@ -53,10 +52,12 @@ locals {
       # intent detection). PolyStrata runs it in its own slot ("parallel": 2 in its config), so
       # these don't queue behind the planner or evict its cached conversation.
       { name = "qwen3.8-flash-next-fast", model = "qwen3.8-flash-next-iq3_s", upstream = "polystrata", overrides = { reasoning_effort = "none" } },
-      # Clients ask for qwen3.8:27b (llm_virtual_models below); these are its two copies.
-      { name = "qwen3.8:27b@gpu0", model = "qwen3.8:27b", upstream = "ollama" },
-      { name = "qwen3.8:27b@gpu1", model = "qwen3.8:27b", upstream = "ollama_gpu1" },
-      { name = "qwen3.6:35b", model = "qwen3.6:35b", upstream = "ollama" },
+      # Qwen4-35B-A3B (MoE), the lab's coding model; Ollama keeps it loaded across both GPUs,
+      # two slots of 256k. Thinking defaults to "high" (levels low..max via reasoning_effort).
+      { name = "qwen4", model = "qwen4:35b-a3b", upstream = "ollama" },
+      # Same model, thinking off: editors' utility calls (titles, commit messages, summaries).
+      # Ollama's second slot serves them, so they don't evict the agent's cached conversation.
+      { name = "qwen4-fast", model = "qwen4:35b-a3b", upstream = "ollama", overrides = { reasoning_effort = "none" } },
       # Embeddings (/llm/v1/embeddings). The Ollama model is a CPU-only copy of
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
       # or swaps out, the chat models.
@@ -71,10 +72,8 @@ locals {
     ]
     # One name over several llm_models entries (agentgateway's llm.virtualModels, failover
     # routing): targets at the same priority are picked by health and latency, so a request
-    # goes to the idle GPU and a dead instance is skipped. Lower priority = tried first.
-    llm_virtual_models = [
-      { name = "qwen3.8:27b", targets = [{ model = "qwen3.8:27b@gpu0", priority = 0 }, { model = "qwen3.8:27b@gpu1", priority = 0 }] },
-    ]
+    # goes to the idle instance and a dead one is skipped. Lower priority = tried first.
+    llm_virtual_models = []
   }
 }
 

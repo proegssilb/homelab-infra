@@ -148,7 +148,7 @@ llm:
     provider: ollama
     params:
       model: ${m.model}
-      baseUrl: ${m.upstream == "ollama_gpu1" ? ollama_gpu1_url : ollama_url}
+      baseUrl: ${ollama_url}
 %{ endif ~}
 %{ endif ~}
 %{ if try(m.defaults, null) != null ~}
