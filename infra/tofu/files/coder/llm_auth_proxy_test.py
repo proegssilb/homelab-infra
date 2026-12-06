@@ -171,6 +171,20 @@ class ProxyTest(unittest.TestCase):
         self.assertLess(elapsed, 0.5)
         self.assertEqual(rest, b"data: 2\n\n")
 
+    def test_upstream_timeout_gives_504(self):
+        coder = self.fake(coder_with_tokens("tok-1"))
+
+        def slow(h, _):
+            time.sleep(2)
+            reply(h, 200, {"ok": True})
+        proxy = self.start(coder.url, self.fake(Fake(slow)).url)
+        old = llm_auth_proxy.UPSTREAM_TIMEOUT
+        llm_auth_proxy.UPSTREAM_TIMEOUT = 0.5
+        self.addCleanup(setattr, llm_auth_proxy, "UPSTREAM_TIMEOUT", old)
+        status, body = self.post(proxy)
+        self.assertEqual(status, 504)
+        self.assertIn("timed out", json.loads(body)["error"]["message"])
+
     def test_body_passed_through_intact(self):
         coder = self.fake(coder_with_tokens("tok-1"))
         up = self.ok_upstream()

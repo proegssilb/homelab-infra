@@ -26,7 +26,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
        "transfer-encoding", "upgrade", "host", "content-length"}
 DROP_FROM_CLIENT = HOP | {"authorization", "x-api-key"}
-UPSTREAM_TIMEOUT = 900  # seconds per read: a long prompt can take minutes before the first token
+# Seconds per read, as long as Kilo's timeout and proxy01's proxy_read_timeout: a long prompt's
+# prefill can take many minutes before the first token.
+UPSTREAM_TIMEOUT = 3600
 
 
 class NeedsLink(Exception):
@@ -150,6 +152,8 @@ def make_server(coder_url: str, agent_token: str, upstream: str, port: int = 414
                 return self.error(401, f"Link Authentik in Coder first: {e.url}")
             except CoderUnavailable as e:
                 return self.error(503, f"llm-auth-proxy: {e}")
+            except TimeoutError:
+                return self.error(504, f"llm-auth-proxy: upstream {upstream} timed out after {UPSTREAM_TIMEOUT}s")
             except OSError as e:
                 return self.error(502, f"llm-auth-proxy: upstream {upstream} unreachable: {e}")
             self.relay(conn, resp)

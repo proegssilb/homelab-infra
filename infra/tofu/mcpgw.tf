@@ -142,9 +142,9 @@ module "mcpgw" {
     "for i in $(seq 60); do [ \"$(curl -s -o /dev/null -w '%%{http_code}' --max-time 5 http://127.0.0.1:4001/)\" != 000 ] && break; sleep 2; done; [ \"$(curl -s -o /dev/null -w '%%{http_code}' --max-time 5 http://127.0.0.1:4001/)\" != 000 ]",
   ]
 
-  # agentgateway won't start until it can fetch coder-llm's JWKS (/llm's jwtAuth), so on an
-  # empty cluster the push waits for that Authentik app.
-  depends_on = [authentik_application.coder_llm]
+  # agentgateway reads its Authentik apps' JWKS/discovery at startup (MCP clients, the UI, /llm), so
+  # on an empty cluster the push waits for all three.
+  depends_on = [authentik_application.agentgateway_mcp, authentik_application.agentgateway_ui, authentik_application.coder_llm]
 }
 
 # In: the MCP and UI ports from proxy01 only, agentgateway's metrics from obs01 (plus admin SSH and
