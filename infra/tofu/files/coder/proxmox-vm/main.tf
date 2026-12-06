@@ -887,6 +887,10 @@ resource "terraform_data" "agent_install" {
       # without git should fail its build, not start. --error-on=any: apt-get
       # update otherwise exits 0 when every index fetch fails.
       "command -v git >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq git >/dev/null; } || { echo 'git install failed' >&2; exit 1; }",
+      # Pi's find and grep tools use fd (Debian's binary is fdfind, which Pi
+      # also looks for) and ripgrep; Pi would download them itself, but
+      # PI_OFFLINE stops that, so they come from Debian through aptcache.
+      "{ command -v rg >/dev/null && command -v fdfind >/dev/null; } || { sudo apt-get -o DPkg::Lock::Timeout=300 update -qq --error-on=any && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq fd-find ripgrep >/dev/null; } || { echo 'fd-find/ripgrep install failed' >&2; exit 1; }",
       ],
       # Pi and gh (pinned releases), Pi's extensions, and issue-queue, which
       # drives them. OpenCode was the previous template's agent: removed.
