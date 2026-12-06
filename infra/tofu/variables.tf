@@ -146,3 +146,9 @@ variable "agentgateway_ui_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "coder_llm_client_secret" {
+  description = "Client secret of Authentik app coder-llm, Coder's external auth for the lab models. The coder VM reads the same Bitwarden item (coder/coder_llm_client_secret, coder.tf)."
+  type        = string
+  sensitive   = true
+}

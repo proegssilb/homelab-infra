@@ -37,6 +37,18 @@ Environment=CODER_OIDC_ALLOW_SIGNUPS=true
 # Coder would refuse every login. Authentik is the trust root (same call as mealie). Matching
 # emails don't take over password accounts: Coder refuses a login whose type doesn't match.
 Environment=CODER_OIDC_IGNORE_EMAIL_VERIFIED=true
+# External auth "authentik": each user links Authentik app coder-llm once; Coder keeps and
+# refreshes the token, and workspaces fetch it from the agent API to call the lab models at
+# mcp.<domain>/llm (the template's llm-auth-proxy). offline_access gives the refresh token.
+Environment=CODER_EXTERNAL_AUTH_0_ID=authentik
+Environment=CODER_EXTERNAL_AUTH_0_TYPE=authentik
+Environment=CODER_EXTERNAL_AUTH_0_CLIENT_ID=coder-llm
+Environment=CODER_EXTERNAL_AUTH_0_AUTH_URL=https://auth.${domain}/application/o/authorize/
+Environment=CODER_EXTERNAL_AUTH_0_TOKEN_URL=https://auth.${domain}/application/o/token/
+Environment=CODER_EXTERNAL_AUTH_0_VALIDATE_URL=https://auth.${domain}/application/o/userinfo/
+Environment=CODER_EXTERNAL_AUTH_0_REVOKE_URL=https://auth.${domain}/application/o/revoke/
+Environment="CODER_EXTERNAL_AUTH_0_SCOPES=openid profile email groups offline_access"
+Environment="CODER_EXTERNAL_AUTH_0_DISPLAY_NAME=Authentik (lab models)"
 # Read by the bpg/proxmox provider in workspace templates.
 Environment=PROXMOX_VE_ENDPOINT=https://proxmox.${domain}/
 Environment=PROXMOX_VE_USERNAME=coder@pve
@@ -47,6 +59,7 @@ Secret=coder-db-url,type=env,target=CODER_PG_CONNECTION_URL
 Secret=coder-oidc-secret,type=env,target=CODER_OIDC_CLIENT_SECRET
 Secret=coder-proxmox-password,type=env,target=PROXMOX_VE_PASSWORD
 Secret=coder-forgejo-keys-token,type=env,target=FORGEJO_API_TOKEN
+Secret=coder-llm-client-secret,type=env,target=CODER_EXTERNAL_AUTH_0_CLIENT_SECRET
 
 [Service]
 Restart=always

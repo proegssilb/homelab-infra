@@ -425,3 +425,44 @@ resource "authentik_application" "agentgateway_ui" {
   protocol_provider = authentik_provider_oauth2.agentgateway_ui.id
   meta_launch_url   = "https://mcp-admin.${var.domain}/ui"
 }
+
+# What Coder workspaces call the lab models (mcp.<domain>/llm) with: each user links it once in
+# Coder (external auth "authentik", coder.container.tftpl), Coder keeps and refreshes the token,
+# and the workspace's llm-auth-proxy adds it to every request. mcpgw checks it against this app
+# (issuer, audience coder-llm, groups). Confidential: only Coder's server holds the secret.
+resource "authentik_provider_oauth2" "coder_llm" {
+  name               = "Coder lab models"
+  client_id          = "coder-llm"
+  client_type        = "confidential"
+  client_secret      = var.coder_llm_client_secret
+  authorization_flow = data.authentik_flow.default_authorization.id
+  invalidation_flow  = data.authentik_flow.default_invalidation.id
+  # mcpgw verifies the access tokens against this app's JWKS (RS256).
+  signing_key = data.authentik_certificate_key_pair.self_signed.id
+  grant_types = ["authorization_code", "refresh_token"]
+  allowed_redirect_uris = [
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://dev.${var.domain}/external-auth/authentik/callback" },
+  ]
+  # groups: mcpgw's /llm rule; offline_access: the refresh token Coder renews the link with.
+  property_mappings = [
+    data.authentik_property_mapping_provider_scope.openid.id,
+    data.authentik_property_mapping_provider_scope.email.id,
+    data.authentik_property_mapping_provider_scope.profile.id,
+    authentik_property_mapping_provider_scope.groups.id,
+    data.authentik_property_mapping_provider_scope.offline_access.id,
+  ]
+}
+
+resource "authentik_application" "coder_llm" {
+  name              = "Coder lab models"
+  slug              = "coder-llm"
+  protocol_provider = authentik_provider_oauth2.coder_llm.id
+  meta_hide         = true
+}
+
+# Same gate as Coder itself: only coder-users can link.
+resource "authentik_policy_binding" "coder_llm_users" {
+  target = authentik_application.coder_llm.uuid
+  policy = authentik_policy_expression.coder_users.id
+  order  = 0
+}

@@ -94,6 +94,7 @@ module "coder" {
       command = "read -r p; printf 'postgresql://coder:%s@coderdb.${var.zone}/coder?sslmode=require' \"$p\" | podman secret create --replace coder-db-url - >/dev/null"
     },
     { item = "coder/coder_oidc_client_secret", command = "tr -d '[:space:]' | podman secret create --replace coder-oidc-secret - >/dev/null" },
+    { item = "coder/coder_llm_client_secret", command = "tr -d '[:space:]' | podman secret create --replace coder-llm-client-secret - >/dev/null" },
     { item = "coder/coder_proxmox_password", command = "tr -d '[:space:]' | podman secret create --replace coder-proxmox-password - >/dev/null" },
     { item = "all/forgejo_keys_client_token", command = "tr -d '[:space:]' | podman secret create --replace coder-forgejo-keys-token - >/dev/null" },
     # Blank lines dropped, one trailing newline: what ssh wants in a key file.
