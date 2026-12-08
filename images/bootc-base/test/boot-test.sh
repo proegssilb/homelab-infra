@@ -168,7 +168,7 @@ image_checks() {
     "systemctl --failed --no-legend --plain"
   check "${p}greenboot health check passed" "test \"\$(systemctl show -p Result --value greenboot-healthcheck)\" = success" \
     "systemctl status greenboot-healthcheck --no-pager -l | tail -n 15"
-  check "${p}updates only in the nightly window" "systemctl show -p TimersCalendar bootc-fetch-apply-updates.timer | grep -q '04:00:00'" \
+  check "${p}updates only in the nightly window" "systemctl show -p TimersCalendar bootc-fetch-apply-updates.timer | grep -q '08:00:00'" \
     "systemctl cat bootc-fetch-apply-updates.timer"
   check "${p}sshd: password login off" "sudo sshd -T | grep -qix 'passwordauthentication no'" \
     "sudo sshd -T | grep -iE '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin)'"

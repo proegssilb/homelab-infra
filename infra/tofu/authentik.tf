@@ -22,7 +22,7 @@ module "authentik" {
   memory        = 4096
   disk_size     = 20
   channel       = "stable"
-  update_window = "*-*-* 05:00"
+  update_window = "*-*-* 09:00"
   tags          = ["auth_app"]
   pool_id       = proxmox_virtual_environment_pool.ha_prod.pool_id
 

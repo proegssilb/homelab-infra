@@ -8,8 +8,8 @@
 locals {
   tailscale_image = "docker.io/tailscale/tailscale:v1.102.3" # same version as the LXCs ran
   tsrouters = {
-    tsrouter01 = { vmid = 201, update_window = "*-*-* 04:20" }
-    tsrouter02 = { vmid = 202, update_window = "*-*-* 04:00" }
+    tsrouter01 = { vmid = 201, update_window = "*-*-* 08:20" }
+    tsrouter02 = { vmid = 202, update_window = "*-*-* 08:00" }
   }
 }
 

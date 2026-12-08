@@ -52,7 +52,7 @@ module "obs01" {
   memory        = 4096
   disk_size     = 20
   channel       = "stable"
-  update_window = "*-*-* 04:15" # the obs stack never reboots together (obs02 04:30, obs03 04:45)
+  update_window = "*-*-* 08:15" # the obs stack never reboots together (obs02 08:30, obs03 08:45)
   tags          = ["obs_prometheus"]
   pool_id       = proxmox_virtual_environment_pool.ha_prod.pool_id
 

@@ -14,7 +14,7 @@
 
 locals {
   proxies = {
-    proxy01 = { vmid = 200, update_window = "*-*-* 04:30" }
+    proxy01 = { vmid = 200, update_window = "*-*-* 08:30" }
   }
 
   proxy_images = {

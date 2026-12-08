@@ -333,7 +333,8 @@ belongs in the image, not in cloud-init.
   cloud-init instance, so nothing is cached. A rotated secret alone doesn't trigger a push:
   `tofu apply -replace=module.<vm>.terraform_data.push`.
 - Updates: each VM tracks `bootc-base:canary` or `:stable` (switched on first push) and reboots into
-  updates in a nightly window (canary 03:00, stable 04:00). `:stable` moves only when every canary VM
+  updates in a nightly window (canary 07:00, stable 08:00 UTC; per-VM overrides up to 09:00: never
+  in 17:00-02:00 US Eastern, in either DST state). `:stable` moves only when every canary VM
   has run the canary 24 h healthy (`.forgejo/scripts/bootc_promote.py`, before each release build and
   daily once merged). greenboot rolls an update back if a required check fails (verified on canary01);
   alerts `BootcUpdateStuck` (48 h) and `BootcPromotionStalled` (4 days).
