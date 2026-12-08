@@ -189,6 +189,11 @@ PY
   check "${p}alloy active with endpoints from cloud-init" "systemctl is-active -q alloy" \
     "systemctl status alloy --no-pager -l | head -n 12; sudo journalctl -u alloy -b --no-pager -n 15"
   check "${p}podman runs a container" "podman run --rm quay.io/fedora/fedora-minimal:45 true"
+  # bootc's podman shares /run/libpod; if it refreshes first, the system podman never
+  # does (homelab-podman-refresh.service). The first refresh of the boot must be ours.
+  check "${p}system podman did this boot's state refresh, not bootc's" \
+    "sudo journalctl -b -o verbose --no-pager MESSAGE='system refresh' | grep -m1 '_CMDLINE=' | grep -qv -- '--root'" \
+    "sudo journalctl -b -o verbose --no-pager MESSAGE='system refresh' | grep -E '_SYSTEMD_UNIT=|_CMDLINE='"
 
   # Data disks: format only a blank disk, never one with data. Disk prep isn't in the
   # image: modules/bootc_vm pushes it to VMs with data disks, so push it the same way.
@@ -236,6 +241,11 @@ if [ -z "$UPGRADE_TO" ]; then
   fi
 else
   # ── Upgrade: old disk -> image under test ──────────────────────────────────
+  # A system container that outlives the reboot (like runner01's BuildKit builder)
+  # must still start afterwards: see homelab-podman-refresh.service.
+  "${SSH[@]}" "sudo podman create --name reboot-probe --network host quay.io/fedora/fedora-minimal:45 true" >/dev/null 2>&1 \
+    && pass "upgrade: system container created before the reboot" \
+    || fail "upgrade: system container created before the reboot"
   if "${SSH[@]}" "sudo bootc switch --quiet '$UPGRADE_TO'" >/dev/null 2>&1; then
     pass "upgrade: bootc switch staged"
     "${SSH[@]}" "sudo systemctl reboot" >/dev/null 2>&1 || true
@@ -249,6 +259,9 @@ else
         [ -n "$NEW" ] && [ "$NEW" != "$DIGEST" ] && pass "upgrade: booted a different image" || fail "upgrade: booted a different image"
       fi
       image_checks "upgraded: "
+      check "upgraded: a system container from before the reboot starts" \
+        "sudo podman start reboot-probe" \
+        "sudo podman start reboot-probe; sudo journalctl -b -o verbose --no-pager MESSAGE='system refresh' | grep -E '_SYSTEMD_UNIT=|_CMDLINE='"
     else
       fail "upgrade: back after reboot"
     fi

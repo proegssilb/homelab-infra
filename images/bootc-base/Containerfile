@@ -39,6 +39,7 @@ RUN systemctl enable \
         greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         ssh-host-key-publish.service ssh-host-key-publish.path \
         homelab-wait-network.service \
+        homelab-podman-refresh.service \
     && chmod 0755 /usr/lib/greenboot/check/required.d/*.sh /usr/libexec/homelab-* \
     && rm -rf /var/cache/* \
     && bootc container lint --fatal-warnings

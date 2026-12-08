@@ -1,0 +1,25 @@
+[Unit]
+Description=Let the system podman do this boot's state refresh before bootc's
+# Podman detects a reboot by a missing alive file in its tmp dir (/run/libpod) and
+# then refreshes its storage: resets container states, recreates each container's
+# /run directory. bootc (1.17) runs podman on its own storage (--root /run/bootc/storage)
+# without its own --tmpdir, so it shares /run/libpod: whichever podman runs first
+# after a boot refreshes only its own storage and writes the alive file for both.
+# When bootc wins, every system container that outlived the reboot fails to start
+# ("creating resolv.conf ... no such file or directory": runner01's BuildKit
+# container, 2026-12-08). Quadlet containers are recreated at each start, so it
+# only bites long-lived ones. A config-file tmp_dir for bootc doesn't help: podman
+# keeps the one recorded in bootc's storage database. So: system podman first.
+After=local-fs.target systemd-tmpfiles-setup.service
+# Every bootc caller: ours, bootc's update timer, and anything over SSH (Tofu's
+# push runs bootc switch; admins).
+Before=bootc-image-metric.service bootc-fetch-apply-updates.service homelab-track-channel.service greenboot-healthcheck.service sshd.service
+
+[Service]
+Type=oneshot
+# Any command that opens the system runtime does the refresh; this one is cheap.
+ExecStart=/usr/bin/podman ps --all --quiet
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

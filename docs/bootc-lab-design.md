@@ -188,6 +188,13 @@ there: the operator brings them through Bitwarden.
   needs `--cgroupns=host`; buildx's default driver needs Docker's daemon (a `docker-container`
   builder works on podman); the runner hands jobs the socket by path, so `/run/docker.sock` must
   exist.
+- **bootc's podman can steal the system podman's post-boot refresh**: bootc 1.17 runs podman on
+  its own storage without its own `--tmpdir`, so both share `/run/libpod`, and the first podman
+  after a boot refreshes only its storage. When bootc went first (`bootc-image-metric`), runner01's
+  BuildKit container outlived the reboot without its `/run` directory and CI failed ("creating
+  resolv.conf"). `homelab-podman-refresh.service` runs the system podman before every bootc caller;
+  a `tmp_dir` in containers.conf can't fix it (podman keeps the one in bootc's storage database).
+  Quadlet containers are immune (recreated at each start). Not reported upstream.
 - **Proxmox tests a metric server's connection on update**, so the OTLP target can only move once
   the new Prometheus answers.
 - **The install disk's kernel line has `console=ttyS0`**: without a serial port the getty respawned
