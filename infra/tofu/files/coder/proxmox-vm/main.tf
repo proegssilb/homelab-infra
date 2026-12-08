@@ -444,8 +444,9 @@ locals {
           "qwen4"      = merge(local.kilo_model, { name = "Qwen4 35B-A3B" })
           "qwen4-fast" = merge(local.kilo_model, { name = "Qwen4 35B-A3B (no thinking)", reasoning = false })
           # Cloud comparison models through OpenRouter (mcpgw's llm_models).
-          "glm-fat" = merge(local.kilo_cloud_model, { name = "GLM 5.3 (OpenRouter)" })
-          "kimi-k3" = merge(local.kilo_cloud_model, { name = "Kimi K3.1 Pro (OpenRouter)" })
+          "glm-fat"             = merge(local.kilo_cloud_model, { name = "GLM 5.3 (OpenRouter)" })
+          "kimi-k3"             = merge(local.kilo_cloud_model, { name = "Kimi K3.1 Pro (OpenRouter)" })
+          "deepseek-v4.1-flash" = merge(local.kilo_cloud_model, { name = "DeepSeek V4.1 Flash (OpenRouter)" })
         }
       }
     }
@@ -485,6 +486,7 @@ locals {
           { id = "qwen4-fast", name = "Qwen4 35B-A3B (no thinking)", reasoning = false, contextWindow = local.lab_context, maxTokens = local.lab_output },
           merge(local.pi_cloud_model, { id = "glm-fat", name = "GLM 5.3 (OpenRouter)" }),
           merge(local.pi_cloud_model, { id = "kimi-k3", name = "Kimi K3.1 Pro (OpenRouter)" }),
+          merge(local.pi_cloud_model, { id = "deepseek-v4.1-flash", name = "DeepSeek V4.1 Flash (OpenRouter)" }),
         ]
       }
     }
@@ -562,10 +564,11 @@ locals {
     vendor = "customendpoint"
     apiKey = local.llm_proxy_key
     models = [for id, name in {
-      "qwen4"      = "Qwen4 35B-A3B"
-      "qwen4-fast" = "Qwen4 35B-A3B (no thinking)"
-      "glm-fat"    = "GLM 5.3 (OpenRouter)"
-      "kimi-k3"    = "Kimi K3.1 Pro (OpenRouter)"
+      "qwen4"               = "Qwen4 35B-A3B"
+      "qwen4-fast"          = "Qwen4 35B-A3B (no thinking)"
+      "glm-fat"             = "GLM 5.3 (OpenRouter)"
+      "kimi-k3"             = "Kimi K3.1 Pro (OpenRouter)"
+      "deepseek-v4.1-flash" = "DeepSeek V4.1 Flash (OpenRouter)"
       } : {
       id              = id
       name            = name

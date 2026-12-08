@@ -62,10 +62,17 @@ locals {
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
       # or swaps out, the chat models.
       { name = "qwen3-embedding", model = "qwen3-embedding-cpu", upstream = "ollama" },
+      # The architect eval's grader panel (Forgejo minifig/ai-architect-eval; qwen4 above is the
+      # fourth grader). Not in the editors' lists. Ollama loads one on demand beside qwen4 when
+      # it fits, else swaps qwen4 out until the grading is done.
+      { name = "gemma4:31b", model = "gemma4:31b", upstream = "ollama" },
+      { name = "muse-glimmer:30b", model = "muse-glimmer:30b", upstream = "ollama" },
+      { name = "flint", model = "flint", upstream = "ollama" },
       # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
       # (provider pinning and the like), so routing changes there, not here.
       { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
       { name = "kimi-k3", model = "moonshotai/kimi-k3.1-pro@preset/kimi-k3-locked", upstream = "openrouter" },
+      { name = "deepseek-v4.1-flash", model = "deepseek/deepseek-v4.1-flash-1017@preset/deepseek-v41-flash", upstream = "openrouter" },
       # Any other OpenRouter model, for experiments: ask for "OpenRouter/<vendor>/<model>"; no
       # params.model, so the name minus the prefix goes upstream as is. Not in the editors' lists.
       { name = "OpenRouter/*", upstream = "openrouter", transformation = { model = "llmRequest.model.stripPrefix(\"OpenRouter/\")" } },
