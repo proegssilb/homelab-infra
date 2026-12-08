@@ -129,7 +129,7 @@ variable "channel" {
 }
 
 variable "update_window" {
-  description = "systemd OnCalendar for the update reboot. Null = channel default (canary 03:00, stable 04:00 from the image)."
+  description = "systemd OnCalendar for the update reboot. Null = channel default (canary 07:00, stable 08:00 from the image)."
   type        = string
   default     = null
 }

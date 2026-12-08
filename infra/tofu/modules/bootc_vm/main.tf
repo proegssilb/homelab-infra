@@ -14,7 +14,7 @@ locals {
   prefix = split("/", var.network.subnet)[1]
 
   tracked_ref = "${var.image}:${var.channel}"
-  window      = var.update_window != null ? var.update_window : (var.channel == "canary" ? "*-*-* 03:00" : null)
+  window      = var.update_window != null ? var.update_window : (var.channel == "canary" ? "*-*-* 07:00" : null)
 
   # Data disks are the VM's own disks scsi2, scsi3, ... (the VM is never replaced:
   # see the lifecycle block below).
