@@ -1,7 +1,7 @@
 # Quadlet: the egress proxy for Coder workspaces (mitmproxy). Logging only: every host is passed
 # through untouched (--ignore-hosts '.*': no TLS interception, so no CA in workspaces and the
 # proxy never sees decrypted traffic). One journal line per destination with the client's
-# address, shipped to Loki ({host="egress01"}, SYSLOG_IDENTIFIER egress-proxy).
+# address, shipped to Loki ({host=~"egress01([.].+)?", unit="egress-proxy.service"}).
 # block_global=false: mitmproxy otherwise refuses clients from non-local addresses. Who may
 # connect is decided by egress01's VM firewall (workspace subnet only, tofu/egress01.tf)
 # and UniFi.

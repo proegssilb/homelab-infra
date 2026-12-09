@@ -20,7 +20,7 @@ locals {
 
   # Destination allowlist (files/egress01/allowlist.py). "shadow" passes everything and tags each
   # connection in the log: find the misses in Loki with
-  #   {host="egress01"} |= "egress would refuse"
+  #   {host=~"egress01([.].+)?", unit="egress-proxy.service"} |= "egress would refuse"
   # "enforce" refuses hosts not listed. Non-public destinations are refused in both modes.
   # Entries: "host" (exactly that host) or "*.domain" (subdomains, not the domain itself).
   egress01_allowlist_mode = "shadow"
