@@ -4,11 +4,12 @@
 # (authentik_apps.tf). `just bootstrap` = Garage on blade02, then one apply of this.
 
 locals {
-  # The disk new VMs are installed from. Bumped deliberately, to the version :stable points at
-  # (after each promotion): a VM switches to its channel on first push, so a disk *newer* than
-  # :stable gets "updated" backwards in the VM's first window, and can fail its health checks
-  # on the older image (obs02, 2026-11-30); an older disk costs one update.
-  install_disk_version = "810f85717a51"
+  # The disk new VMs are installed from: the one :stable points at, read from the registry on
+  # every plan, so a promotion needs no code change (the next apply downloads the new disk;
+  # existing VMs ignore it). Never newer than :stable: a VM switches to its channel on first
+  # push, so a newer disk gets "updated" backwards in the VM's first window, and can fail its
+  # health checks on the older image (obs02, 2026-11-30); an older disk costs one update.
+  install_disk_version = coalesce(var.install_disk_version, one(data.external.stable_disk[*].result.version))
 
   registry = "code.${var.domain}"
   image    = "${local.registry}/minifig/bootc-base"
@@ -32,15 +33,32 @@ locals {
   }
 }
 
+# The disk version :stable points at (scripts/bootc-stable-version.py: the image's revision
+# label). Skipped when the tfvar install_disk_version is set (a rebuild from scratch, before
+# Forgejo has the image).
+data "external" "stable_disk" {
+  count   = var.install_disk_version == null ? 1 : 0
+  program = ["python3", "${path.module}/../scripts/bootc-stable-version.py"]
+  query = {
+    registry   = local.registry
+    repository = "minifig/bootc-base"
+    tag        = "stable"
+  }
+}
+
 # One copy on shared cephfs serves every node.
 resource "proxmox_download_file" "bootc_base" {
   content_type = "import"
   datastore_id = "cephfs"
   node_name    = var.proxmox_node
   # Forgejo normally; in a rebuild from scratch (Forgejo not up yet) blade02's DR copy
-  # (roles/bootc_disk_mirror): install_disk_url = "http://<blade02>:3902/bootc-base-<version>.qcow2".
+  # (roles/bootc_disk_mirror): install_disk_version = "<version>" and
+  # install_disk_url = "http://<blade02>:3902/bootc-base-<version>.qcow2".
   url       = coalesce(var.install_disk_url, "https://${local.registry}/api/packages/minifig/generic/bootc-base-disk/${local.install_disk_version}/bootc-base.qcow2")
   file_name = "bootc-base-${local.install_disk_version}.qcow2"
+  # A version's disk never changes, so its name is enough. Comparing the upstream size needs
+  # a Content-Length that Forgejo doesn't send on HEAD ("Could not read the file metadata").
+  overwrite = false
 
   lifecycle {
     # Where the file came from doesn't matter once it's on cephfs; switching to the

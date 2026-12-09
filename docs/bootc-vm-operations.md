@@ -39,8 +39,10 @@ swaps only the OS disk (`scsi1`) for a new import of the install disk, in place,
 other drive alone. It refuses a VM with no data disk unless `--stateless`. Then re-push:
 `tofu -chdir=tofu apply -replace=module.<vm>.terraform_data.push`.
 
-The install disk (`install_disk_version` in `tofu/main.tf`) must be a release disk with
-everything the push relies on. Bumping it never rebuilds existing VMs (`ignore_changes` on
+The install disk is the `bootc-base-disk` version `:stable` points at (`install_disk_version` in
+`tofu/main.tf`, read from the registry by `scripts/bootc-stable-version.py` on each plan; the
+tfvar `install_disk_version` overrides it). After a promotion the next apply downloads the new
+disk and removes the old one. That never rebuilds existing VMs (`ignore_changes` on
 `import_from`); a VM installed from an older disk updates itself from its channel.
 
 ## Re-addressing or renaming a VM

@@ -51,6 +51,12 @@ variable "install_disk_url" {
   default     = null
 }
 
+variable "install_disk_version" {
+  description = "Override for the install disk's version (bootc-base-disk). Null = the one :stable points at, read from Forgejo's registry on each plan. In a rebuild from scratch (Forgejo empty), the newest on blade02's DR copy (its bootc_disk_mirror_newest_info metric, or the bucket listing), set together with install_disk_url."
+  type        = string
+  default     = null
+}
+
 variable "tsrouter_routes" {
   description = "Subnets the Tailscale subnet routers advertise into the tailnet (tsrouters.tf), e.g. [\"10.0.1.0/24\"]. Private site values: set in terraform.tfvars."
   type        = list(string)

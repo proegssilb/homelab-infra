@@ -14,6 +14,11 @@ terraform {
       source  = "hashicorp/dns"
       version = "~> 3.6"
     }
+    # data.external.stable_disk (main.tf): which install disk :stable points at.
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.3"
+    }
   }
   required_version = ">= 1.8"
 }

@@ -15,15 +15,15 @@ bootc_disk_mirror_packages:
   bootc-base-disk: bootc-base.qcow2
   workspace-base-disk: workspace-base.qcow2
 # Release disks to keep per package (branch-* builds are skipped), plus the version Tofu
-# pins, which may be older: read from the checkout this runs from, so re-run `just garage`
-# after bumping a pin (the script fails, and BootcDiskMirrorStale fires, if a pin isn't on
-# Forgejo).
+# installs from, which may be older. Followed packages: the version an image tag points at,
+# read from Forgejo's registry on each run, as Tofu does (scripts/bootc-stable-version.py).
+# Pinned ones: read from the checkout this runs from, so re-run `just garage` after bumping
+# a pin. The script fails, and BootcDiskMirrorStale fires, if either isn't on Forgejo.
 bootc_disk_mirror_keep: 3
+bootc_disk_mirror_follow:
+  bootc-base-disk: { repository: "{{ bootc_disk_mirror_owner }}/bootc-base", tag: stable }
 bootc_disk_mirror_tofu_dir: "{{ playbook_dir }}/../tofu"
 bootc_disk_mirror_pinned:
-  bootc-base-disk: >-
-    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/main.tf')
-       | regex_search('install_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
   workspace-base-disk: >-
     {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/coder_proxmox.tf')
        | regex_search('workspace_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}

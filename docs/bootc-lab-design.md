@@ -152,8 +152,9 @@ there: the operator brings them through Bitwarden.
   its first update reboot. Test a reboot, not just a push (`docs/bootc-vm-operations.md`).
 - **The install disk must not be newer than `:stable`**: a VM switches to its channel on first
   push and then "updates" backwards; obs02, installed from a newer disk, failed its health checks
-  on the older `:stable` and kept rolling back (`BootcUpdateStuck`). Pin the install disk to the
-  version `:stable` points at. And the DR mirror must keep the pinned versions, not only the newest.
+  on the older `:stable` and kept rolling back (`BootcUpdateStuck`). The install disk is the
+  version `:stable` points at, read from the registry on each plan (a hand-bumped pin drifted
+  behind promotions). And the DR mirror must keep that version, not only the newest.
 - **Frequent image commits starve promotion**: each release-branch build retags `:canary`, so it
   never soaks 24 h and `:stable` doesn't move (5 days during the migration's last week).
 - **Mounts mustn't depend on the channel's image**: garage-apps booted a `:stable` older than the
