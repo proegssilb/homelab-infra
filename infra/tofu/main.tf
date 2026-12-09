@@ -33,12 +33,12 @@ locals {
   }
 }
 
-# The disk version :stable points at (scripts/bootc-stable-version.py: the image's revision
-# label). Skipped when the tfvar install_disk_version is set (a rebuild from scratch, before
-# Forgejo has the image).
+# The disk version :stable points at (scripts/disk-version.py: the image's revision label).
+# Skipped when the tfvar install_disk_version is set (a rebuild from scratch, before Forgejo
+# has the image).
 data "external" "stable_disk" {
   count   = var.install_disk_version == null ? 1 : 0
-  program = ["python3", "${path.module}/../scripts/bootc-stable-version.py"]
+  program = ["python3", "${path.module}/../scripts/disk-version.py"]
   query = {
     registry   = local.registry
     repository = "minifig/bootc-base"

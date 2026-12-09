@@ -19,10 +19,9 @@ import urllib.request
 FORGEJO = "{{ bootc_disk_mirror_forgejo }}"
 OWNER = "{{ bootc_disk_mirror_owner }}"
 PACKAGES = {{ bootc_disk_mirror_packages | to_json }}
-# Packages whose Tofu version is the one an image tag points at (tofu/main.tf, bootc-base-disk
-# follows :stable), and the versions Tofu pins (tofu/coder_proxmox.tf workspace_disk_version).
+# Packages whose Tofu version is the one an image tag points at (tofu/main.tf: bootc-base-disk
+# follows :stable). The rest install from the newest release, which is always kept.
 FOLLOW = {{ bootc_disk_mirror_follow | to_json }}
-PINNED = {{ bootc_disk_mirror_pinned | to_json }}
 KEEP = {{ bootc_disk_mirror_keep }}
 BUCKET = "{{ bootc_disk_mirror_bucket }}"
 RCLONE = ["rclone", "--config", "/etc/bootc-disk-mirror/rclone.conf"]
@@ -41,7 +40,7 @@ def get_json(url, headers=None):
 
 def tag_version(repository, tag):
     """The disk version an image tag points at: its revision label, cut to 12 (same as
-    scripts/bootc-stable-version.py, which Tofu uses)."""
+    scripts/disk-version.py, which Tofu uses)."""
     scope = urllib.parse.urlencode({"service": "container_registry", "scope": f"repository:{repository}:pull"})
     auth = {"Authorization": "Bearer " + get_json(f"{FORGEJO}/v2/token?{scope}")["token"]}
     manifest = get_json(f"{FORGEJO}/v2/{repository}/manifests/{tag}", {
@@ -60,14 +59,16 @@ def mirror(pkg, file, have):
     def name(version):
         return f"{stem}-{version}.qcow2"
 
-    pkgs = [p for p in get(f"/packages/{OWNER}?type=generic&q={pkg}&limit=50")
-            if p["name"] == pkg and not p["version"].startswith("branch-")]
+    pkgs, page = [], 1
+    while batch := get(f"/packages/{OWNER}?type=generic&q={pkg}&limit=50&page={page}"):
+        pkgs += [p for p in batch if p["name"] == pkg and not p["version"].startswith("branch-")]
+        page += 1
     pkgs.sort(key=lambda p: p["created_at"], reverse=True)
     want = [p["version"] for p in pkgs[:KEEP]]
     if not want:
         sys.exit(f"{pkg}: no release disks on Forgejo")
     follow = FOLLOW.get(pkg)
-    pin = tag_version(follow["repository"], follow["tag"]) if follow else PINNED.get(pkg)
+    pin = tag_version(follow["repository"], follow["tag"]) if follow else None
     if pin and pin not in want:
         try:
             get(f"/packages/{OWNER}/generic/{pkg}/{pin}/files")

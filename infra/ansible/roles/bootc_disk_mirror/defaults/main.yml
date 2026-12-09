@@ -14,19 +14,14 @@ bootc_disk_mirror_owner: minifig
 bootc_disk_mirror_packages:
   bootc-base-disk: bootc-base.qcow2
   workspace-base-disk: workspace-base.qcow2
-# Release disks to keep per package (branch-* builds are skipped), plus the version Tofu
-# installs from, which may be older. Followed packages: the version an image tag points at,
-# read from Forgejo's registry on each run, as Tofu does (scripts/bootc-stable-version.py).
-# Pinned ones: read from the checkout this runs from, so re-run `just garage` after bumping
-# a pin. The script fails, and BootcDiskMirrorStale fires, if either isn't on Forgejo.
+# Release disks to keep per package (branch-* builds are skipped). Tofu installs workspaces
+# from the newest, which is always kept; bootc VMs from the version an image tag points at
+# (bootc_disk_mirror_follow), which may be older, so that one is kept too. Both read from
+# Forgejo on each run, as Tofu does (scripts/disk-version.py). The script fails, and
+# BootcDiskMirrorStale fires, if the followed version isn't on Forgejo.
 bootc_disk_mirror_keep: 3
 bootc_disk_mirror_follow:
   bootc-base-disk: { repository: "{{ bootc_disk_mirror_owner }}/bootc-base", tag: stable }
-bootc_disk_mirror_tofu_dir: "{{ playbook_dir }}/../tofu"
-bootc_disk_mirror_pinned:
-  workspace-base-disk: >-
-    {{ lookup('ansible.builtin.file', bootc_disk_mirror_tofu_dir ~ '/coder_proxmox.tf')
-       | regex_search('workspace_disk_version\s*=\s*"([0-9a-f]+)"', '\1') | first }}
 
 # Garage web serves a bucket by the request's Host header, so the bucket's global
 # alias is the name clients use: http://<this>:3902/<file stem>-<version>.qcow2

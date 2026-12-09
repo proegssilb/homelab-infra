@@ -135,6 +135,12 @@ variable "workspace_disk_url" {
   default     = null
 }
 
+variable "workspace_disk_version" {
+  description = "Override for the Coder workspace base disk's version (workspace-base-disk). Null = the newest release version on Forgejo, read on each plan. In a rebuild from scratch (Forgejo empty), the newest on blade02's DR copy (the bucket listing), set together with workspace_disk_url."
+  type        = string
+  default     = null
+}
+
 variable "coder_proxmox_password" {
   description = "Password for coder@pve (Coder's workspace provisioner). TF_VAR_coder_proxmox_password from Bitwarden; the coder VM reads the same item (coder/coder_proxmox_password, coder.tf)."
   type        = string

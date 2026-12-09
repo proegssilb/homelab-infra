@@ -313,7 +313,8 @@ whose disk is `images/workspace-base`: the pinned Debian 13 genericcloud image (
 build + SHA-512) with qemu-guest-agent, curl, sudo, systemd-timesyncd and git baked in by
 virt-customize. `.forgejo/workflows/workspace-base.yml` builds it, boot-tests it (`boot-test.py`:
 NoCloud seed, checks through the guest agent) and publishes generic package `workspace-base-disk`;
-`tofu/coder_proxmox.tf` pins a version (`local.workspace_disk_version`). Bumping it replaces VM 903 (and its coder@pve
+`tofu/coder_proxmox.tf` installs the newest release version, read on each plan (`scripts/disk-version.py`;
+tfvar `workspace_disk_version` overrides). A new version replaces VM 903 on the next apply (and its coder@pve
 grant, which Proxmox deletes with the VM); existing workspaces keep their disks, new ones get the new
 base. Workspaces have no internet at first boot, so anything they need before Coder's first SSH
 belongs in the image, not in cloud-init.
@@ -322,7 +323,7 @@ belongs in the image, not in cloud-init.
 
 - Installed from the `bootc-base-disk` package, at the version `:stable` points at (never newer, or
   new VMs update backwards): `tofu/main.tf` reads it from the registry on each plan
-  (`scripts/bootc-stable-version.py`; tfvar `install_disk_version` overrides), static address
+  (`scripts/disk-version.py`; tfvar `install_disk_version` overrides), static address
   = VMID as last octet (the module refuses one inside the DHCP pool), names in the Tofu-managed zone
   `var.zone` on dns01 (PowerDNS; UniFi forwards that zone to it; `lab_dns_zone` for Ansible).
 - Proxmox cloud-init sets only the `admin` user + key, hostname and network, with `upgrade = false`
@@ -357,10 +358,9 @@ belongs in the image, not in cloud-init.
   greenboot checks wait up to 10 min and stay self-contained (no helper an older deployment lacks).
   The channel switch retries in `homelab-track-channel.service`, so pushes don't need Forgejo up.
 - DR: blade02 mirrors the newest release disks of `bootc-base-disk` and `workspace-base-disk`, plus
-  the versions Tofu installs from (`roles/bootc_disk_mirror`: `:stable`'s disk from the registry,
-  the workspace pin from the checkout: re-run `just garage` after bumping it), on Garage web :3902.
-  In a rebuild from scratch (Forgejo missing or empty) set the tfvars `install_disk_version`,
-  `install_disk_url` and `workspace_disk_url` to it.
+  `:stable`'s disk when it's older (`roles/bootc_disk_mirror`, read from the registry on each run),
+  on Garage web :3902. In a rebuild from scratch (Forgejo missing or empty) set the tfvars
+  `install_disk_version`/`install_disk_url` and `workspace_disk_version`/`workspace_disk_url` to it.
 - Day-2 procedures (data disks, fresh OS, re-addressing, retiring data): `docs/bootc-vm-operations.md`.
   Why it's built this way, rejected alternatives and lessons: `docs/bootc-lab-design.md`. Lab DHCP is `.20–.99`.
 - Never run `pdnsutil tsigkey list` (it prints the secret). Rotate with

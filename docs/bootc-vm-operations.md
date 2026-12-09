@@ -40,7 +40,7 @@ other drive alone. It refuses a VM with no data disk unless `--stateless`. Then 
 `tofu -chdir=tofu apply -replace=module.<vm>.terraform_data.push`.
 
 The install disk is the `bootc-base-disk` version `:stable` points at (`install_disk_version` in
-`tofu/main.tf`, read from the registry by `scripts/bootc-stable-version.py` on each plan; the
+`tofu/main.tf`, read from the registry by `scripts/disk-version.py` on each plan; the
 tfvar `install_disk_version` overrides it). After a promotion the next apply downloads the new
 disk and removes the old one. That never rebuilds existing VMs (`ignore_changes` on
 `import_from`); a VM installed from an older disk updates itself from its channel.

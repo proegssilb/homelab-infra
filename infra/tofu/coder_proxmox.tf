@@ -22,8 +22,21 @@
 locals {
   coder_template_vmid = 903
   coder_template_node = var.coder_workspace_nodes.template_node # also the Coder template's clone source (coder.tf)
-  # Bumped deliberately, to a version the workflow published (it boot-tested it first).
-  workspace_disk_version = "b76b7f0789f5"
+  # The newest release version the workflow published (it boot-tested it first), read on each
+  # plan, so a new image needs no code change: the next apply replaces VM 903.
+  workspace_disk_version = coalesce(var.workspace_disk_version, one(data.external.workspace_disk[*].result.version))
+}
+
+# scripts/disk-version.py; skipped when the tfvar workspace_disk_version is set (a rebuild
+# from scratch, before Forgejo has the package).
+data "external" "workspace_disk" {
+  count   = var.workspace_disk_version == null ? 1 : 0
+  program = ["python3", "${path.module}/../scripts/disk-version.py"]
+  query = {
+    registry = "code.${var.domain}"
+    owner    = "minifig"
+    package  = "workspace-base-disk"
+  }
 }
 
 # One copy on shared cephfs; content type "import" so a VM disk can be made from it.
@@ -33,6 +46,9 @@ resource "proxmox_download_file" "workspace_base" {
   node_name    = local.coder_template_node
   url          = coalesce(var.workspace_disk_url, "https://code.${var.domain}/api/packages/minifig/generic/workspace-base-disk/${local.workspace_disk_version}/workspace-base.qcow2")
   file_name    = "workspace-base-${local.workspace_disk_version}.qcow2"
+  # A version's disk never changes, so its name is enough (and Forgejo sends no
+  # Content-Length on HEAD for the provider's size check).
+  overwrite = false
 
   lifecycle {
     # Where the file came from doesn't matter once it's on cephfs; switching to the DR
@@ -94,6 +110,12 @@ resource "proxmox_virtual_environment_vm" "coder_template" {
 
   # The VNet's bridge exists on the nodes only once the SDN config is applied.
   depends_on = [proxmox_sdn_applier.coder]
+
+  lifecycle {
+    # A new disk version makes a new template. The provider plans an import_from change as an
+    # in-place update, and what it does then to an existing template's disk isn't documented.
+    replace_triggered_by = [proxmox_download_file.workspace_base]
+  }
 }
 
 resource "proxmox_virtual_environment_pool" "coder" {
