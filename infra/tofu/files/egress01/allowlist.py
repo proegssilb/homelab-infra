@@ -13,8 +13,10 @@ comments allowed:
   *.example.com   any subdomain of example.com (not example.com itself)
 IP-literal destinations never match.
 
-Must load before block_private.py: that addon rewrites the server address to
-the vetted IP, after which the hostname is gone. Non-public destinations are
+Checked per request (http_connect for CONNECT tunnels, requestheaders for
+plain HTTP), logged once per client connection and destination. Must load
+before block_private.py: that addon replaces the request's host with the
+vetted IP, after which the hostname is gone. Non-public destinations are
 refused by block_private.py regardless of this list.
 
 Pushed by Tofu (tofu/egress01.tf).
@@ -22,8 +24,7 @@ Pushed by Tofu (tofu/egress01.tf).
 
 import logging
 
-from mitmproxy import ctx
-from mitmproxy.proxy import server_hooks
+from mitmproxy import connection, ctx, http
 
 
 def _norm(host: str) -> str:
@@ -34,6 +35,8 @@ class Allowlist:
     def __init__(self) -> None:
         self.exact: set[str] = set()
         self.suffixes: tuple[str, ...] = ()
+        # client connection id -> destinations already logged
+        self.seen: dict[str, set[tuple[str, int]]] = {}
 
     def load(self, loader) -> None:
         loader.add_option(
@@ -77,17 +80,36 @@ class Allowlist:
         host = _norm(host)
         return host in self.exact or host.endswith(self.suffixes)
 
-    def server_connect(self, data: server_hooks.ServerConnectionHookData) -> None:
-        host, port = data.server.address
-        client = data.client.peername[0] if data.client.peername else "?"
-        if self.listed(host):
-            logging.info("egress listed: client %s -> %s:%s", client, host, port)
+    def _check(self, flow: http.HTTPFlow) -> None:
+        if flow.response or flow.error:
             return
-        if ctx.options.egress_allowlist_mode == "enforce":
-            data.server.error = f"egress refused: {host} is not on the allowlist"
+        host, port = flow.request.host, flow.request.port
+        peer = flow.client_conn.peername
+        client = peer[0] if peer else "?"
+        listed = self.listed(host)
+        if not listed and ctx.options.egress_allowlist_mode == "enforce":
+            flow.response = http.Response.make(
+                403, f"egress refused: {host} is not on the allowlist\n", {"Content-Type": "text/plain"}
+            )
             logging.warning("egress refused: client %s -> %s:%s not on the allowlist", client, host, port)
+            return
+        seen = self.seen.setdefault(flow.client_conn.id, set())
+        if (host, port) in seen:
+            return
+        seen.add((host, port))
+        if listed:
+            logging.info("egress listed: client %s -> %s:%s", client, host, port)
         else:
             logging.warning("egress would refuse: client %s -> %s:%s not on the allowlist", client, host, port)
+
+    def http_connect(self, flow: http.HTTPFlow) -> None:
+        self._check(flow)
+
+    def requestheaders(self, flow: http.HTTPFlow) -> None:
+        self._check(flow)
+
+    def client_disconnected(self, client: connection.Client) -> None:
+        self.seen.pop(client.id, None)
 
 
 addons = [Allowlist()]

@@ -1,7 +1,7 @@
 {
   "uid": "ai-firewall",
   "title": "AI firewall",
-  "description": "What Coder workspaces (AI agents) try to reach and what gets stopped: egress proxy allowlist verdicts, UniFi Agents-zone drops, workspace VM firewall drops. All from Loki. Managed by Ansible (grafana role).",
+  "description": "What Coder workspaces (AI agents) try to reach and what gets stopped: egress proxy allowlist verdicts, UniFi Agents-zone drops, workspace VM firewall drops. All from Loki. Pushed by Tofu (tofu/obs03.tf).",
   "tags": [
     "coder",
     "security",
@@ -47,7 +47,7 @@
     {
       "type": "timeseries",
       "title": "Connections by allowlist verdict",
-      "description": "One 'listed' or 'would refuse' per connection (allowlist.py). 'refused' = blocked: a non-public destination, or not on the list once enforce mode is on.",
+      "description": "One 'listed' or 'would refuse' per client connection and destination (allowlist.py). 'refused' = blocked: a non-public destination, or not on the list once enforce mode is on.",
       "id": 2,
       "datasource": {
         "type": "loki",
@@ -59,7 +59,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "sum(count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress listed:` [$__interval]))",
+          "expr": "sum(count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress listed:` [$__interval]))",
           "refId": "A",
           "legendFormat": "listed",
           "queryType": "range"
@@ -69,7 +69,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "sum(count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress would refuse:` [$__interval]))",
+          "expr": "sum(count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress would refuse:` [$__interval]))",
           "refId": "B",
           "legendFormat": "would refuse (shadow mode)",
           "queryType": "range"
@@ -79,7 +79,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "sum(count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress refused: client` [$__interval]))",
+          "expr": "sum(count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress refused: client` [$__interval]))",
           "refId": "C",
           "legendFormat": "refused",
           "queryType": "range"
@@ -136,7 +136,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, sum by (dest, port) (count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress would refuse:` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
+          "expr": "topk(25, sum by (dest, port) (count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress would refuse:` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
           "refId": "A",
           "legendFormat": "",
           "queryType": "instant"
@@ -213,7 +213,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, sum by (dest, port) (count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress refused: client` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
+          "expr": "topk(25, sum by (dest, port) (count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress refused: client` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
           "refId": "A",
           "legendFormat": "",
           "queryType": "instant"
@@ -290,7 +290,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, sum by (dest) (count_over_time({host=\"egress01\", unit=\"docker.service\"} |= `egress listed:` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
+          "expr": "topk(25, sum by (dest) (count_over_time({host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |= `egress listed:` | regexp `-> (?P<dest>[^ :]+):(?P<port>\\d+)` | regexp `client (?P<client>\\S+)` [$__range])))",
           "refId": "A",
           "legendFormat": "",
           "queryType": "instant"
@@ -365,7 +365,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{host=\"egress01\", unit=\"docker.service\"} |~ `egress (would refuse|refused): client`",
+          "expr": "{host=~\"egress01([.].+)?\", unit=\"egress-proxy.service\"} |~ `egress (would refuse|refused): client`",
           "refId": "A",
           "legendFormat": "",
           "queryType": "range"

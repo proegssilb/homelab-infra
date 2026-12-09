@@ -7,10 +7,12 @@ locals {
   grafana_image    = "docker.io/grafana/grafana:13.0.1" # same version as the Debian package
   grafana_data_dir = "/var/lib/grafana"
   grafana_files    = "${path.module}/files/grafana"
-  # Fetched from grafana.com on the push (pinned revisions), as the Ansible role did.
+  # Fetched from grafana.com on the push (pinned revisions), as the Ansible role did. A
+  # dashboard that needs patching lives in files/grafana/dashboards instead, e.g.
+  # node-exporter-full.json (grafana.com 1860 r46; root-filesystem panels also match /sysroot,
+  # where bootc VMs report their OS disk: "/" is composefs, which node_exporter skips).
   grafana_downloads = {
-    "node-exporter-full" = { id = 1860, revision = 46 }
-    "blackbox-exporter"  = { id = 14928, revision = 6 }
+    "blackbox-exporter" = { id = 14928, revision = 6 }
   }
 }
 
@@ -73,6 +75,9 @@ module "obs03" {
   run = concat(
     # Grafana logs errors for provisioning folders that don't exist.
     ["install -d -m 0755 /etc/grafana/provisioning/plugins /etc/grafana/provisioning/alerting /etc/grafana/provisioning/access-control"],
+    # The downloaded copy of node-exporter-full (until 2026-12-09) has the same dashboard UID
+    # as the one in files/grafana/dashboards.
+    ["rm -f /etc/grafana/dashboards/node-exporter-full-r*.json"],
     # Downloaded dashboards: fetched once per pinned revision. A grafana.com outage only
     # leaves that dashboard missing until the next push; it never fails the push.
     [for name, d in local.grafana_downloads : join(" ", [
