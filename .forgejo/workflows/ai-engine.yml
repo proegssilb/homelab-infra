@@ -1,7 +1,7 @@
 # Build ai-engine's container image (images/apps/ai-engine: the pinned ai-engine commit, CUDA
-# 12.4, sm_70) for the GPU VM (tofu/gpu01.tf). Its own workflow because the CUDA build takes
+# 12.4, sm_70) for the GPU VM (tofu/infer01.tf). Its own workflow because the CUDA build takes
 # long (~20+ min) and app-images.yml rebuilds every app on each change. Tags as app-images:
-#   release branch (RELEASE_BRANCH) -> :<sha12>   (what tofu/gpu01.tf pins)
+#   release branch (RELEASE_BRANCH) -> :<sha12>   (what tofu/infer01.tf pins)
 #   other branches                  -> :branch-<sha12>
 # The binary links libcuda, which only the GPU VM has (CDI): the check here is that it links
 # everything else, not that it runs on a card (runner01 has none).

@@ -155,7 +155,7 @@ variable "channel" {
   description = <<-EOT
     Image tag the VM tracks and updates from: canary or stable (bootc-base's promotion), or
     pinned: a tag that only moves by a deliberate step, for an image outside the canary/stable
-    flow (bootc-gpu, tofu/gpu01.tf).
+    flow (bootc-gpu, tofu/infer01.tf).
   EOT
   type        = string
   default     = "stable"

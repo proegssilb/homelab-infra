@@ -65,8 +65,15 @@ RUN cargo build --release --locked -p ai-engine --features cuda \
 FROM docker.io/nvidia/cuda:12.4.1-runtime-ubuntu22.04@sha256:517da2300c184c9999ec203c2665244bdebd3578d12fcc7065e83667932643d9
 ARG AIE_COMMIT
 COPY --from=build /ai-engine /usr/local/bin/ai-engine
-# Settings and state: the Quadlet mounts the data disk here and config.toml over it.
-ENV AIE_HOME=/var/lib/ai-engine XDG_RUNTIME_DIR=/run
+# A dedicated user, fixed UID/GID (also pinned on the host: images/bootc-gpu sysusers.d), so the
+# data disk's files have one owner across image and OS rebuilds. The GPUs' device nodes are
+# world-accessible (the driver's default 0666), so it needs no extra groups for CUDA.
+RUN groupadd -g 61435 aie \
+    && useradd -u 61435 -g 61435 -d /var/lib/ai-engine -M -s /usr/sbin/nologin aie
+# Settings and state: the Quadlet mounts the data disk here and config.toml over it. Worker
+# sockets go in $XDG_RUNTIME_DIR/ai-engine: /tmp, since the container's /run is root's.
+ENV AIE_HOME=/var/lib/ai-engine XDG_RUNTIME_DIR=/tmp
+USER 61435:61435
 LABEL org.opencontainers.image.title="ai-engine" \
       org.opencontainers.image.description="ai-engine, CUDA 12.4 build for sm_70" \
       io.github.proegssilb.ai-engine.commit="${AIE_COMMIT}"

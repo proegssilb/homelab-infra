@@ -59,9 +59,9 @@ app's units active, no failed units, `/var/log/qemu-ga/ssh-host-key.pub` matches
 outside: the name resolves through the gateway, the Prometheus target is up, the HA resource exists,
 `just plan` is a no-op. After any change to mounts or data paths: reboot it and check again.
 
-## The GPU VM (gpu01)
+## The GPU VM (infer01)
 
-`tofu/gpu01.tf`: ai-engine on both cards and Ollama on CPU, on `images/bootc-gpu` (bootc-base at a
+`tofu/infer01.tf`: ai-engine on both cards and Ollama on CPU, on `images/bootc-gpu` (bootc-base at a
 pinned digest plus the pinned NVIDIA driver). It is the one uptime-sensitive VM, so nothing about
 it moves on a timer:
 
@@ -70,9 +70,9 @@ it moves on a timer:
   without a published disk, i.e. one whose boot test didn't pass). bootc-base's canary/stable
   promotion never reaches it.
 - Nightly runs only **stage** what `:pinned` points at (`update_reboot = false`). Applying it is a
-  planned reboot: `ssh admin@gpu01.<zone> sudo systemctl reboot` at a quiet moment (no agent turn
+  planned reboot: `ssh admin@infer01.<zone> sudo systemctl reboot` at a quiet moment (no agent turn
   running; the coding model takes a few minutes to load). greenboot's required check
-  (`50-gpu01.sh`: every card seen by `nvidia-smi`, ai-engine answering) rolls a bad update back.
+  (`50-infer01.sh`: every card seen by `nvidia-smi`, ai-engine answering) rolls a bad update back.
   `BootcUpdateStuck` fires when a moved pin hasn't been booted for 2 days: that's the reminder.
 - **A new driver or base**: bump `BASE_DIGEST` (normally to what `:stable` points at) and/or
   `NVIDIA_VERSION` + `NVIDIA_SHA256` in `images/bootc-gpu/Containerfile`, merge, wait for the
@@ -80,14 +80,17 @@ it moves on a timer:
   a card), then pin and reboot as above. Rollback after a bad boot that greenboot didn't catch:
   `sudo bootc rollback && sudo systemctl reboot`. Volta's last driver branch is 580.
 - **A new ai-engine**: bump `AIE_COMMIT` in `images/apps/ai-engine/Containerfile` (a commit on
-  ai-engine's main), merge, wait for the `ai-engine` run, set `local.gpu01_images.ai_engine` to the
+  ai-engine's main), merge, wait for the `ai-engine` run, set `local.infer01_images.ai_engine` to the
   `<sha12>` it pushed and apply: the push restarts ai-engine only because its unit changed
   (`restart-if-changed`); other pushes leave the loaded models alone.
-- The cards are cluster PCI mappings (`gpu01-gpu0`, `gpu01-gpu1`) made from the tfvar `gpu01.gpus`;
+- The cards are cluster PCI mappings (`infer01-gpu0`, `infer01-gpu1`) made from the tfvar `infer01.gpus`;
   the VM is pinned to the node that has them (no HA, no migration). UEFI without enrolled keys:
   Secure Boot is off, since the NVIDIA module isn't signed.
 - The models disk (`/var/lib/aie`: `store/` = ai-engine's models, `home/` = its state and
-  placements, `ollama/` = Ollama's models) is out of vzdump: models download again.
+  placements, `ollama/` = Ollama's models) is local to the node (fast model loads) and out of
+  vzdump: models download again. It belongs to ai-engine's container user, `aie` (61435, pinned in
+  both images); the container never runs as root.
+- No chat UI: Open WebUI was dropped (heavier than wanted); what fills that slot is undecided.
 
 ### GPU VM cutover (one-time; delete this section once the ollama VM is gone)
 
@@ -97,41 +100,43 @@ The ollama VM (VM 100, hand-made) stays untouched until the last step, so rollba
 
 1. **Builds and pins.** After the merge: the `bootc-gpu` run on main published `bootc-gpu-disk/<sha12>`;
    run `bootc-gpu-pin` with it. The `ai-engine` run pushed `ai-engine:<sha12>`; set
-   `local.gpu01_images.ai_engine = "${local.registry}/minifig/ai-engine:<sha12>"` (commit).
+   `local.infer01_images.ai_engine = "${local.registry}/minifig/ai-engine:<sha12>"` (commit).
    The API key: `scripts/bw-run -- scripts/bw-generate.py ai_engine/api_key` (already there if
    ai.<domain> was set up on the old VM).
 2. **The cards' IDs**, on grunt: `lspci -nnD | grep -i nvidia` (path, vendor:device) and
    `pvesh get /nodes/grunt/hardware/pci --pci-class-blacklist ""` (iommugroup, subsystem
-   vendor/device). Check the storage: `gpu01.os_datastore` must be one grunt has (cephfs too, for
+   vendor/device). Check the storage: `infer01.os_datastore` must be one grunt has (cephfs too, for
    the install disk), and `models_datastore` needs `models_size` free.
 3. **The VM without its cards**, next to the running old VM. tfvars:
-   `gpu01 = { enabled = true, memory = 6144, os_datastore = "...", models_datastore = "..." }`
+   `infer01 = { enabled = true, memory = 6144, os_datastore = "...", models_datastore = "..." }`
    (no `gpus`: the old VM holds them; little memory: both VMs share grunt's 64 GiB). `just plan`
-   (only gpu01, its disk download, DNS record and firewall should be new; no other VM changes),
+   (only infer01, its disk download, DNS record and firewall should be new; no other VM changes),
    then `just cluster-up`. It runs Ollama only.
 4. **Copy the models** while the old VM still serves (through the workstation: the new VM takes
    SSH only from `admin_sources`):
-   `ssh ollama 'sudo tar -C /srv/ollama/ai-engine/store -cf - .' | ssh admin@gpu01.<zone> 'sudo tar -C /var/lib/aie/store -xf -'`
-   (~140 GB), the same for `/var/lib/ai-engine/placements` into `/var/lib/aie/home/placements`.
-   Ollama's embedding model: `ssh admin@gpu01.<zone> sudo podman exec ollama ollama pull qwen3-embedding:0.6b`,
+   `ssh ollama 'sudo tar -C /srv/ollama/ai-engine/store -cf - .' | ssh admin@infer01.<zone> 'sudo tar -C /var/lib/aie/store -xf -'`
+   (~140 GB), the same for `/var/lib/ai-engine/placements` into `/var/lib/aie/home/placements`,
+   then hand them to ai-engine's user (the disk's one-time `chown` ran before the copy):
+   `ssh admin@infer01.<zone> sudo chown -R 61435:61435 /var/lib/aie/store /var/lib/aie/home`.
+   Ollama's embedding model: `ssh admin@infer01.<zone> sudo podman exec ollama ollama pull qwen3-embedding:0.6b`,
    then recreate the CPU copy from the old VM's Modelfile
    (`ollama show --modelfile qwen3-embedding-cpu` there; `ollama create qwen3-embedding-cpu -f -` here).
 5. **Hand the cards over.** Stop the old VM and keep it from starting: `qm set 100 --onboot 0`, then
    `qm shutdown 100` (on grunt). tfvars: add `gpus = [...]` from step 2, drop `memory` (back to
-   53248). `just plan` (the PCI mappings, hostpci and memory on gpu01, its push), `just cluster-up`:
+   53248). `just plan` (the PCI mappings, hostpci and memory on infer01, its push), `just cluster-up`:
    the VM restarts with the cards and the push starts ai-engine.
-6. **Check** on gpu01: `nvidia-smi` shows both cards, `curl -s localhost:11435/api/tags` lists the
+6. **Check** on infer01: `nvidia-smi` shows both cards, `curl -s localhost:11435/api/tags` lists the
    models, `sudo systemctl status greenboot-healthcheck` succeeded after the restart, and
    `curl -s localhost:11436/ui/` answers.
 7. **Point the clients at it** (one commit, one apply): `aiengine` and the Ollama upstream in
-   `tofu/mcpgw.tf` → `http://gpu01.${var.zone}:11435/v1` / `:11434`; the `ai` vhost's upstream in
-   `files/proxy/vhosts_apps.yml` → `gpu01.{{ lab_dns_zone }}:11436`. Check a model call from a
+   `tofu/mcpgw.tf` → `http://infer01.${var.zone}:11435/v1` / `:11434`; the `ai` vhost's upstream in
+   `files/proxy/vhosts_apps.yml` → `infer01.{{ lab_dns_zone }}:11436`. Check a model call from a
    workspace and the UI at ai.<domain>.
-8. **Retire the old VM** after a few days: remove `ollama_firewall.tf`, make `gpu01.enabled`
+8. **Retire the old VM** after a few days: remove `ollama_firewall.tf`, make `infer01.enabled`
    default to true in `variables.tf` (so `just bootstrap` builds it), remove the hand-made VM 100
    in Proxmox (and the UniFi DHCP name `ollama.<domain>`), delete this section.
 
-Rollback before step 8: `qm set 100 --onboot 1`, stop gpu01 (`qm shutdown 121`), start VM 100,
+Rollback before step 8: `qm set 100 --onboot 1`, stop infer01 (`qm shutdown 121`), start VM 100,
 revert step 7's commit and apply.
 
 ## Retiring data

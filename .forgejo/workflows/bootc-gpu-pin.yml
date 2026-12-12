@@ -1,7 +1,7 @@
 # Move bootc-gpu:pinned, the tag the GPU VM tracks, to a release build: the deliberate step
 # that lets a new GPU image (driver, base) reach the VM (docs/bootc-vm-operations.md). The VM
 # stages it on its next nightly run and boots it at the next planned reboot. Also what a new
-# GPU VM installs from (tofu/gpu01.tf reads :pinned's disk).
+# GPU VM installs from (tofu/infer01.tf reads :pinned's disk).
 name: bootc-gpu-pin
 
 on:

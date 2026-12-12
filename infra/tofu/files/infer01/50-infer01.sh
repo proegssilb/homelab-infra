@@ -1,5 +1,5 @@
 #!/bin/bash
-# greenboot required check (tofu/gpu01.tf): after an update the driver must still see every
+# greenboot required check (tofu/infer01.tf): after an update the driver must still see every
 # card and ai-engine must answer, or greenboot boots back into the previous deployment.
 # Self-contained (no helper an older deployment lacks); waits up to 10 minutes, like the other
 # pushed checks. /etc/ai-engine/gpu-count = 0 (the VM without its cards, during a cutover):

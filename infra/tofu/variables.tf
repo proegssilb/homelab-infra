@@ -165,9 +165,9 @@ variable "coder_llm_client_secret" {
   sensitive   = true
 }
 
-variable "gpu01" {
+variable "infer01" {
   description = <<-EOT
-    The GPU VM (tofu/gpu01.tf), replacing the hand-made ollama VM. Off until its cutover
+    The GPU VM (tofu/infer01.tf), replacing the hand-made ollama VM. Off until its cutover
     (docs/bootc-vm-operations.md, "GPU VM cutover"):
       enabled           create it (and its DNS record, firewall, disk download)
       node              the node with the cards (the VM is pinned there: no HA, no migration)

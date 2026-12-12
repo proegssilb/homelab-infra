@@ -1,6 +1,6 @@
 #!/bin/bash
 # restart-if-changed <unit> <file>...: (re)start a unit only when it isn't running or one of its
-# inputs changed since the last time this ran (tofu/gpu01.tf). A push otherwise restarts
+# inputs changed since the last time this ran (tofu/infer01.tf). A push otherwise restarts
 # ai-engine every time, and that unloads the models for minutes.
 set -euo pipefail
 unit=$1; shift

@@ -1,4 +1,4 @@
-# Quadlet: ai-engine (tofu/gpu01.tf). Inference on :11435 (mcpgw only), web UI and model
+# Quadlet: ai-engine (tofu/infer01.tf). Inference on :11435 (mcpgw only), web UI and model
 # management on :11436 (proxy01 only, ai.<domain>), both by the VM firewall. The GPUs come in
 # through CDI (homelab-nvidia.service in images/bootc-gpu writes the spec). Settings and state
 # on the models disk; config.toml from Tofu, mounted over the one in AIE_HOME.
@@ -15,6 +15,9 @@ StartLimitIntervalSec=0
 ContainerName=ai-engine
 Image=${image}
 Network=host
+# Its own user (images/apps/ai-engine), never root; the models disk is chowned to it.
+User=61435
+Group=61435
 AddDevice=nvidia.com/gpu=all
 # The NVIDIA device nodes aren't labelled for containers (no container_use_devices on bootc);
 # this VM runs nothing else that needs separating from it.

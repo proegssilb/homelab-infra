@@ -57,6 +57,8 @@ ARG REVISION=unknown
 
 COPY rootfs/etc/yum.repos.d/ /etc/yum.repos.d/
 COPY rootfs/etc/pki/rpm-gpg/ /etc/pki/rpm-gpg/
+COPY rootfs/usr/lib/sysusers.d/ /usr/lib/sysusers.d/
+RUN systemd-sysusers
 RUN dnf -y install --setopt=install_weak_deps=False \
         "nvidia-container-toolkit-${NCT_VERSION}" "nvidia-container-toolkit-base-${NCT_VERSION}" \
         "libnvidia-container-tools-${NCT_VERSION}" "libnvidia-container1-${NCT_VERSION}" \
