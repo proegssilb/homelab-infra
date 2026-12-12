@@ -2,9 +2,9 @@
 # mcp-admin.<domain>, both through proxy01): Authentik login for MCP clients, per-tool CEL rules,
 # upstream MCP servers. It also serves the lab's local models to Coder workspaces at
 # mcp.<domain>/llm/v1: callers present their user's Authentik token (app coder-llm, which Coder
-# holds per user and each workspace's llm-auth-proxy adds), limited to llm_group. Upstreams: Ollama and PolyStrata on the hand-managed ollama VM, whose Proxmox
-# firewall admits only this VM (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the
-# local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
+# holds per user and each workspace's llm-auth-proxy adds), limited to llm_group. Upstreams:
+# ai-engine and Ollama on the hand-managed ollama VM, whose Proxmox firewall admits only this VM
+# (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
 # Hybrid storage: the rendered config is the read-only baseline; servers and policies added in the UI
 # (prototypes; promote what sticks to local.mcpgw_config) live in SQLite on the data disk.
 # Every request's full LLM prompt and completion, and each MCP tool call's arguments, go to a
@@ -30,10 +30,13 @@ locals {
     llm_client_id = "coder-llm"       # /llm callers' tokens (Coder's external auth)
     llm_group     = "coder-users"     # who may use the models: same people as Coder itself
     admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
-    # One Ollama on the ollama VM, across both GPUs (qwen4 doesn't fit one card), one slot.
-    # Hand-set there, like the rest.
-    ollama_url     = "http://ollama.${var.domain}:11434/v1"
-    polystrata_url = "http://ollama.${var.domain}:18081/v1"
+    # Local upstreams on the hand-managed ollama VM, by an llm_models entry's `upstream`.
+    # ai-engine serves the chat models on both GPUs; Ollama, on CPU only, stays for embeddings
+    # until ai-engine has them.
+    local_upstream_urls = {
+      aiengine = "http://ollama.${var.domain}:11435/v1"
+      ollama   = "http://ollama.${var.domain}:11434/v1"
+    }
 
     # Upstream MCP servers, file-defined (the IaC half; the UI can add more on top). Each entry:
     # {name, url}. Names: lowercase, digits, '-' and '.' only.
@@ -47,27 +50,18 @@ locals {
     # overrides: request-body fields the gateway sets when the client didn't / always
     # (agentgateway's llm.models[].defaults and .overrides).
     llm_models = [
-      { name = "qwen3.8-flash-next", model = "qwen3.8-flash-next-iq3_s", upstream = "polystrata" },
-      # Same pinned model with thinking off, for editors' utility calls (titles, commit messages,
-      # intent detection). PolyStrata runs it in its own slot ("parallel": 2 in its config), so
-      # these don't queue behind the planner or evict its cached conversation.
-      { name = "qwen3.8-flash-next-fast", model = "qwen3.8-flash-next-iq3_s", upstream = "polystrata", overrides = { reasoning_effort = "none" } },
-      # Qwen4-35B-A3B (MoE), the lab's coding model; Ollama keeps it loaded across both GPUs,
-      # two slots of 256k. Thinking defaults to "high" (levels low..max via reasoning_effort).
-      { name = "qwen4", model = "qwen4:35b-a3b", upstream = "ollama" },
+      # Qwen4-35B-A3B (MoE), the lab's coding model; ai-engine keeps it loaded across both GPUs.
+      # model = ai-engine's name for it. Thinking defaults to "high" (levels low..max via
+      # reasoning_effort).
+      { name = "qwen4", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine" },
       # Same model, thinking off: editors' utility calls (titles, commit messages, summaries).
-      # Ollama's second slot serves them, so they don't evict the agent's cached conversation.
-      { name = "qwen4-fast", model = "qwen4:35b-a3b", upstream = "ollama", overrides = { reasoning_effort = "none" } },
+      # ai-engine serves one request at a time per model copy, so these queue behind a running
+      # agent turn.
+      { name = "qwen4-fast", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine", overrides = { reasoning_effort = "none" } },
       # Embeddings (/llm/v1/embeddings). The Ollama model is a CPU-only copy of
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
       # or swaps out, the chat models.
       { name = "qwen3-embedding", model = "qwen3-embedding-cpu", upstream = "ollama" },
-      # The architect eval's grader panel (Forgejo minifig/ai-architect-eval; qwen4 above is the
-      # fourth grader). Not in the editors' lists. Ollama loads one on demand beside qwen4 when
-      # it fits, else swaps qwen4 out until the grading is done.
-      { name = "gemma4:31b", model = "gemma4:31b", upstream = "ollama" },
-      { name = "muse-glimmer:30b", model = "muse-glimmer:30b", upstream = "ollama" },
-      { name = "flint", model = "flint", upstream = "ollama" },
       # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
       # (provider pinning and the like), so routing changes there, not here.
       { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
@@ -148,8 +142,6 @@ module "mcpgw" {
     # The UI session cookie key (AES-256-GCM, 64 hex chars).
     { item = "agentgateway_app/oidc_cookie_secret", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-oidc-cookie - >/dev/null" },
     { item = "agentgateway_app/agentgateway_ui_client_secret", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-ui-client-secret - >/dev/null" },
-    # PolyStrata's API key (hand-set on the ollama VM too).
-    { item = "agentgateway_app/agentgateway_polystrata_api_key", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-polystrata-key - >/dev/null" },
     # OpenRouter's API key, for the cloud comparison models.
     { item = "agentgateway_app/openrouter_api_key", command = "tr -d '[:space:]' | podman secret create --replace mcpgw-openrouter-key - >/dev/null" },
   ]

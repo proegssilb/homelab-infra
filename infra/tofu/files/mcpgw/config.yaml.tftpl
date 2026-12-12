@@ -130,13 +130,6 @@ llm:
   models:
 %{ for m in llm_models ~}
   - name: ${m.name}
-%{ if m.upstream == "polystrata" ~}
-    provider: openAI
-    params:
-      model: ${m.model}
-      baseUrl: ${polystrata_url}
-      apiKey: $${POLYSTRATA_API_KEY}
-%{ else ~}
 %{ if m.upstream == "openrouter" ~}
     provider: openrouter
     params:
@@ -145,11 +138,11 @@ llm:
 %{ endif ~}
       apiKey: $${OPENROUTER_API_KEY}
 %{ else ~}
+    # ai-engine speaks Ollama's and OpenAI's APIs, so the same provider serves both.
     provider: ollama
     params:
       model: ${m.model}
-      baseUrl: ${ollama_url}
-%{ endif ~}
+      baseUrl: ${local_upstream_urls[m.upstream]}
 %{ endif ~}
 %{ if try(m.defaults, null) != null ~}
     defaults: ${jsonencode(m.defaults)}
@@ -163,7 +156,7 @@ llm:
     # The user's token stops here (an upstream with its own apiKey gets its own
     # Authorization header instead).
     requestHeaders:
-      remove: [x-api-key${contains(["polystrata", "openrouter"], m.upstream) ? "" : ", authorization"}]
+      remove: [x-api-key${m.upstream == "openrouter" ? "" : ", authorization"}]
 %{ endfor ~}
 %{ if length(llm_virtual_models) > 0 ~}
   # A name clients ask for, routed to one of the models above (failover: same priority =
