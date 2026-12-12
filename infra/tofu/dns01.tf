@@ -61,6 +61,26 @@ module "dns01" {
   }]
 }
 
+# proxy01's vhosts named in the lab zone (files/proxy/vhosts_*.yml, server_name <name>.<zone>):
+# each name points at proxy01, so a new vhost needs no hand-made UniFi alias.
+resource "dns_a_record_set" "vhost" {
+  for_each = toset(local.proxy_zone_vhost_names)
+
+  zone      = "${local.zone}."
+  name      = each.key
+  addresses = [module.proxy["proxy01"].ip]
+  ttl       = 300
+
+  depends_on = [module.dns01]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(keys(dns_a_record_set.bootc), each.key)
+      error_message = "Vhost name ${each.key}.<zone> is also a VM's name in the lab zone."
+    }
+  }
+}
+
 # One record per lab VM (add each new VM here).
 resource "dns_a_record_set" "bootc" {
   for_each = merge({

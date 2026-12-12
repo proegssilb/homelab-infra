@@ -8,7 +8,7 @@
 #   only; it serves them to Coder workspaces (agentgateway's `llm` section,
 #   mcpgw.tf). Neither has authentication for inference.
 # - 11436, ai-engine's management port (web UI, pulls, placement; its
-#   `management_listen`): proxy01 only, where ai.<domain> puts Authentik's
+#   `management_listen`): proxy01 only, where ai.<zone> puts Authentik's
 #   forward auth in front of it (files/proxy/vhosts_apps.yml). ai-engine's API
 #   key guards the changes behind that.
 #
@@ -64,7 +64,7 @@ resource "proxmox_virtual_environment_firewall_rules" "ollama" {
     proto   = "tcp"
     dport   = local.ai_engine_mgmt
     source  = module.proxy["proxy01"].ip
-    comment = "ai-engine management and web UI from the reverse proxy (ai.<domain>)"
+    comment = "ai-engine management and web UI from the reverse proxy (ai.<zone>)"
   }
   rule {
     type    = "in"
