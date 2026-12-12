@@ -1,7 +1,8 @@
 # proxy01: the reverse proxy every web name goes through (nginx, the wildcard certificate
 # from Let's Encrypt by Cloudflare DNS-01), plus the Forgejo SSH and Graphite stream proxies and
 # the Forgejo deploy-key proxy for Coder. Rebuilt as a bootc VM in Phase 3 from an LXC (same
-# VMID). Clients find it as proxy.<domain> (UniFi A record) and the vhost CNAMEs to it.
+# VMID). Clients find it as proxy.<domain> (UniFi A record) and the vhost CNAMEs to it; vhosts
+# named in the lab zone (<name>.<zone>) get their record from dns01 instead (dns01.tf).
 #
 # One proxy, with HA restart: a standby pair was weighed and dropped (2026-11-29, see the bootc
 # migration spec). for_each keeps it one entry away if that changes.
@@ -57,7 +58,14 @@ locals {
     pool = length(v.upstream_servers) > 1 || v.sticky_cookie != null
   })]
 
+  # One certificate for *.<domain> and *.<zone> (the lab zone, where new vhost names go: their
+  # records come from the vhost list, dns01.tf). Both names live in the same public Cloudflare
+  # zone, which the DNS-01 token already writes to; dns01 only answers the lab zone inside.
   proxy_cert_dir = "/etc/letsencrypt/live/${var.domain}"
+
+  # Vhosts named in the lab zone: dns01 gets an A record to proxy01 for each (dns01.tf), so a
+  # new name needs no hand-made alias in UniFi.
+  proxy_zone_vhost_names = sort(distinct([for v in local.proxy_vhosts_base : trimsuffix(v.server_name, ".${var.zone}") if endswith(v.server_name, ".${var.zone}")]))
   proxy_stream_proxies = [
     { name = "forgejo_ssh", listen_port = 2222, upstream = "forgejo.${var.zone}:2222" },
     # Graphite plaintext for senders like TrueNAS (graphite.<domain> instead of obs01's address).
@@ -191,7 +199,7 @@ module "proxy" {
   # nginx keeps the old one.
   run_after_secrets = [
     "python3 /etc/homelab/proxy/proxy-coder-allow.py coder.${var.zone} --no-reload",
-    "${local.proxy_certbot_run} certonly --non-interactive --agree-tos --register-unsafely-without-email --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini --cert-name ${var.domain} --keep-until-expiring -d '*.${var.domain}' -d ${var.domain}",
+    "${local.proxy_certbot_run} certonly --non-interactive --agree-tos --register-unsafely-without-email --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini --cert-name ${var.domain} --keep-until-expiring --expand -d '*.${var.domain}' -d ${var.domain} -d '*.${var.zone}'",
     local.proxy_nginx_test,
     "systemctl enable --now certbot-renew.timer proxy-coder-allow.timer",
     "systemctl restart nginx.service",

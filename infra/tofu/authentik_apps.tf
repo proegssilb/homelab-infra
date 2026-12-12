@@ -469,13 +469,13 @@ resource "authentik_policy_binding" "coder_llm_users" {
 
 # ── ai-engine (forward auth) ───────────────────────────────────────────────────
 
-# ai-engine's web UI and management port (ai.<domain>) have no login of their own: proxy01 asks
+# ai-engine's web UI and management port (ai.<zone>) have no login of their own: proxy01 asks
 # Authentik's embedded outpost about every request (`authentik_forward_auth` on the vhost,
 # files/proxy/vhost.conf.tftpl). forward_single: the outpost knows the app by external_host.
 resource "authentik_provider_proxy" "ai_engine" {
   name               = "ai-engine"
   mode               = "forward_single"
-  external_host      = "https://ai.${var.domain}"
+  external_host      = "https://ai.${var.zone}"
   authorization_flow = data.authentik_flow.default_authorization.id
   invalidation_flow  = data.authentik_flow.default_invalidation.id
   # The UI is a single page polling the API: an expired session turns its fetches into login
@@ -487,7 +487,7 @@ resource "authentik_application" "ai_engine" {
   name              = "ai-engine"
   slug              = "ai-engine"
   protocol_provider = authentik_provider_proxy.ai_engine.id
-  meta_launch_url   = "https://ai.${var.domain}/ui/"
+  meta_launch_url   = "https://ai.${var.zone}/ui/"
 }
 
 # Only homelab-admins: the UI pulls, deletes and places models. Same shape as coder-users: the

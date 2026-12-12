@@ -257,7 +257,8 @@ _nginx_vhosts_apps:
   # ai-engine has no login of its own, so Authentik's forward auth stands in front
   # (homelab-admins only, authentik_apps.tf). Default-denied to workspaces.
   - name: ai
-    server_name: "ai.{{ homelab_domain }}"
+    # In the lab zone: dns01 gets its record from this list (dns01.tf), no UniFi alias.
+    server_name: "ai.{{ lab_dns_zone }}"
     homepage:
       name: ai-engine
       description: Inference engine, model placement
