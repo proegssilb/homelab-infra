@@ -251,3 +251,28 @@ _nginx_vhosts_apps:
       - "mcpgw.{{ lab_dns_zone }}:4001"
     # Logged-out visitors get a redirect or 404 off /ui; only 5xx/no answer is down.
     probe_module: http_reachable
+
+  # ai-engine's web UI and model management (machine view, placement, pulls) on the
+  # hand-managed ollama VM's management port; inference stays on :11435 for mcpgw only.
+  # ai-engine has no login of its own, so Authentik's forward auth stands in front
+  # (homelab-admins only, authentik_apps.tf). Default-denied to workspaces.
+  - name: ai
+    server_name: "ai.{{ homelab_domain }}"
+    homepage:
+      name: ai-engine
+      description: Inference engine, model placement
+      icon: mdi-chip
+      href_path: /ui/
+    ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
+    ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
+    upstream_protocol: http
+    upstream_servers:
+      - "ollama.{{ homelab_domain }}:11436"
+    authentik_forward_auth: true
+    # The UI lives under /ui/; / on the management port is only "ai-engine is running".
+    extra_location_blocks: |
+      location = / {
+        return 302 /ui/;
+      }
+    # Logged out, everything redirects to the Authentik login; only 5xx/no answer is down.
+    probe_module: http_reachable

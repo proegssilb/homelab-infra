@@ -47,6 +47,15 @@ server {
 %{ endif ~}
 
   location / {
+%{ if v.authentik_forward_auth ~}
+    # Authentik forward auth (authentik_forward_auth): every request is checked against the
+    # embedded outpost first; no session = a redirect to the Authentik login.
+    auth_request     /outpost.goauthentik.io/auth/nginx;
+    error_page       401 = @goauthentik_proxy_signin;
+    auth_request_set $auth_cookie $upstream_http_set_cookie;
+    add_header       Set-Cookie $auth_cookie;
+
+%{ endif ~}
 %{ if v.pool ~}
     proxy_pass ${v.upstream_protocol}://${v.name}_backend;
 %{ else ~}
@@ -77,6 +86,30 @@ server {
     ${indent(4, trimspace(v.extra_proxy_params))}
 %{ endif ~}
   }
+%{ if v.authentik_forward_auth ~}
+
+  # The Authentik embedded outpost, under this vhost's own name: the provider's external_host
+  # is https://${v.server_name}, which is how the outpost tells the apps apart. A variable in
+  # proxy_pass resolves at request time (nginx starts with Authentik down) and, with no URI
+  # part, passes the request's path unchanged.
+  location /outpost.goauthentik.io {
+    set $authentik_outpost "${authentik_outpost}";
+    proxy_pass              http://$authentik_outpost;
+    proxy_set_header        Host $host;
+    proxy_set_header        X-Original-URL $scheme://$http_host$request_uri;
+    add_header              Set-Cookie $auth_cookie;
+    auth_request_set        $auth_cookie $upstream_http_set_cookie;
+    proxy_pass_request_body off;
+    proxy_set_header        Content-Length "";
+  }
+
+  # Not logged in: start the outpost's login flow, back to the page asked for afterwards.
+  location @goauthentik_proxy_signin {
+    internal;
+    add_header Set-Cookie $auth_cookie;
+    return 302 /outpost.goauthentik.io/start?rd=$scheme://$http_host$request_uri;
+  }
+%{ endif ~}
 %{ if v.extra_location_blocks != "" ~}
 
   # Custom location blocks (extra_location_blocks).

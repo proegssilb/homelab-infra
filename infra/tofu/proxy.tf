@@ -48,6 +48,10 @@ locals {
     access_deny           = tolist(try(v.access_deny, var.proxy_default_deny)) # `access_deny: []` opts out
     extra_proxy_params    = try(v.extra_proxy_params, "")
     extra_location_blocks = try(v.extra_location_blocks, "")
+    # Authentik login in front of an app that has none of its own: its provider and application
+    # are in authentik_apps.tf (external_host = https://<server_name>), attached to the embedded
+    # outpost.
+    authentik_forward_auth = try(v.authentik_forward_auth, false)
   }]
   proxy_vhost_confs = [for v in local.proxy_vhosts_base : merge(v, {
     pool = length(v.upstream_servers) > 1 || v.sticky_cookie != null
@@ -156,8 +160,11 @@ module "proxy" {
       { path = "/etc/greenboot/check/required.d/50-nginx.sh", source = "${local.proxy_files}/50-nginx.sh", mode = "0755" },
     ],
     [for v in local.proxy_vhost_confs : {
-      path    = "/etc/nginx/conf.d/${v.name}.conf"
-      content = templatefile("${local.proxy_files}/vhost.conf.tftpl", { v = v })
+      path = "/etc/nginx/conf.d/${v.name}.conf"
+      content = templatefile("${local.proxy_files}/vhost.conf.tftpl", {
+        v                 = v
+        authentik_outpost = "authentik.${var.zone}:9000" # the embedded outpost (forward auth)
+      })
     }],
   )
 

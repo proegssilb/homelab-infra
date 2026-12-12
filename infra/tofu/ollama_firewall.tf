@@ -1,11 +1,19 @@
 # Proxmox VM firewall on the ollama VM (VM 100 on grunt, Lab VLAN).
 #
 # The VM itself is hand-managed and isn't in any tofu state; only this fence
-# is. ai-engine (11435) and Ollama (11434, embeddings only) listen on the VM's
-# address so the MCP gateway can serve them to Coder workspaces (agentgateway's
-# `llm` section, mcpgw.tf). Neither has authentication of its own, so
-# both model ports admit mcpgw and nobody else; everything else on the VM
-# (SSH, Open WebUI) keeps the default ACCEPT it had before this file.
+# is. It runs ai-engine (github proegssilb/ai-engine; the chat models on both
+# GPUs) and Ollama (CPU only, embeddings until ai-engine has them).
+#
+# - 11435, ai-engine's inference port, and 11434, Ollama: the MCP gateway
+#   only; it serves them to Coder workspaces (agentgateway's `llm` section,
+#   mcpgw.tf). Neither has authentication for inference.
+# - 11436, ai-engine's management port (web UI, pulls, placement; its
+#   `management_listen`): proxy01 only, where ai.<domain> puts Authentik's
+#   forward auth in front of it (files/proxy/vhosts_apps.yml). ai-engine's API
+#   key guards the changes behind that.
+#
+# Everything else on the VM (SSH, Open WebUI on 8080, which has its own login)
+# keeps the default ACCEPT it had before this file.
 #
 # A firewall outside the guest on purpose: it holds even when something on the
 # VM publishes a port past the guest's INPUT chain (Docker does).
@@ -14,6 +22,7 @@ locals {
   ollama_fw_vmid     = 100
   ollama_fw_node     = "grunt"
   ollama_model_ports = "11434,11435"
+  ai_engine_mgmt     = "11436"
 }
 
 resource "proxmox_virtual_environment_firewall_options" "ollama" {
@@ -48,6 +57,21 @@ resource "proxmox_virtual_environment_firewall_rules" "ollama" {
     proto   = "tcp"
     dport   = local.ollama_model_ports
     comment = "ai-engine and Ollama: nobody else"
+  }
+  rule {
+    type    = "in"
+    action  = "ACCEPT"
+    proto   = "tcp"
+    dport   = local.ai_engine_mgmt
+    source  = module.proxy["proxy01"].ip
+    comment = "ai-engine management and web UI from the reverse proxy (ai.<domain>)"
+  }
+  rule {
+    type    = "in"
+    action  = "DROP"
+    proto   = "tcp"
+    dport   = local.ai_engine_mgmt
+    comment = "ai-engine management: nobody else"
   }
 
   depends_on = [

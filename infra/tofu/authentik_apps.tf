@@ -466,3 +466,52 @@ resource "authentik_policy_binding" "coder_llm_users" {
   policy = authentik_policy_expression.coder_users.id
   order  = 0
 }
+
+# ── ai-engine (forward auth) ───────────────────────────────────────────────────
+
+# ai-engine's web UI and management port (ai.<domain>) have no login of their own: proxy01 asks
+# Authentik's embedded outpost about every request (`authentik_forward_auth` on the vhost,
+# files/proxy/vhost.conf.tftpl). forward_single: the outpost knows the app by external_host.
+resource "authentik_provider_proxy" "ai_engine" {
+  name               = "ai-engine"
+  mode               = "forward_single"
+  external_host      = "https://ai.${var.domain}"
+  authorization_flow = data.authentik_flow.default_authorization.id
+  invalidation_flow  = data.authentik_flow.default_invalidation.id
+  # The UI is a single page polling the API: an expired session turns its fetches into login
+  # redirects it can't follow, so a working day's session rather than the 10-minute default.
+  access_token_validity = "hours=12"
+}
+
+resource "authentik_application" "ai_engine" {
+  name              = "ai-engine"
+  slug              = "ai-engine"
+  protocol_provider = authentik_provider_proxy.ai_engine.id
+  meta_launch_url   = "https://ai.${var.domain}/ui/"
+}
+
+# Only homelab-admins: the UI pulls, deletes and places models. Same shape as coder-users: the
+# group is made by hand, checked by name at login, and nobody gets in until it exists.
+resource "authentik_policy_expression" "homelab_admins" {
+  name       = "homelab-admins only"
+  expression = "return ak_is_group_member(request.user, name=\"homelab-admins\")"
+}
+
+resource "authentik_policy_binding" "ai_engine_admins" {
+  target = authentik_application.ai_engine.uuid
+  policy = authentik_policy_expression.homelab_admins.id
+  order  = 0
+}
+
+# The embedded outpost (in the authentik server; no container socket, so the only outpost).
+# Its provider list is shared: the attachment adds this one provider without owning the rest.
+data "authentik_outpost" "embedded" {
+  name = "authentik Embedded Outpost"
+
+  depends_on = [module.authentik, module.proxy]
+}
+
+resource "authentik_outpost_provider_attachment" "ai_engine" {
+  outpost           = data.authentik_outpost.embedded.id
+  protocol_provider = authentik_provider_proxy.ai_engine.id
+}
