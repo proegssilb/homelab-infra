@@ -1,0 +1,7 @@
+# ai-engine settings (tofu/gpu01.tf); mounted over $AIE_HOME/config.toml in the container.
+listen = "0.0.0.0:11435"
+management_listen = "0.0.0.0:11436"
+stores = ["${data_dir}/store"]
+# No "forever" setting; 30 days keeps the coding model loaded.
+keep_alive = "720h"
+n_ctx = ${n_ctx}

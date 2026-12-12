@@ -12,6 +12,7 @@ on:
     branches: ["**"]
     paths:
       - images/apps/**
+      - "!images/apps/ai-engine/**"
       - .forgejo/workflows/app-images.yml
   schedule:
     - cron: "37 4 * * 1"
@@ -50,6 +51,8 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; else tag="branch-$short"; fi
           for dir in images/apps/*/; do
             name=$(basename "$dir")
+            # Its own workflow (ai-engine.yml): a CUDA build too slow to repeat for every app.
+            [ "$name" = ai-engine ] && continue
             ref="$host/$owner/$name:$tag"
             for attempt in 1 2 3; do
               # Same as bootc-base: one buildx --push (a separate push of big layers

@@ -1,0 +1,40 @@
+# Quadlet: ai-engine (tofu/gpu01.tf). Inference on :11435 (mcpgw only), web UI and model
+# management on :11436 (proxy01 only, ai.<domain>), both by the VM firewall. The GPUs come in
+# through CDI (homelab-nvidia.service in images/bootc-gpu writes the spec). Settings and state
+# on the models disk; config.toml from Tofu, mounted over the one in AIE_HOME.
+[Unit]
+Description=ai-engine
+Requires=homelab-nvidia.service
+After=homelab-nvidia.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=${data_dir}
+# Keep retrying (every 10 s) instead of hitting systemd's start limit and giving up.
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=ai-engine
+Image=${image}
+Network=host
+AddDevice=nvidia.com/gpu=all
+# The NVIDIA device nodes aren't labelled for containers (no container_use_devices on bootc);
+# this VM runs nothing else that needs separating from it.
+SecurityLabelDisable=true
+Volume=${data_dir}/home:/var/lib/ai-engine
+Volume=${data_dir}/store:${data_dir}/store
+Volume=/etc/ai-engine/config.toml:/var/lib/ai-engine/config.toml:ro
+# The key for pulls, deletes and placement changes (Bitwarden ai_engine/api_key).
+Secret=ai-engine-api-key,type=env,target=AIE_API_KEY
+# The RAM tier mlocks its memory (the upstream unit sets LimitMEMLOCK=infinity).
+Ulimit=memlock=-1:-1
+Ulimit=nofile=65536:65536
+Environment=TZ=UTC
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+# Workers free GPU memory on stop.
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

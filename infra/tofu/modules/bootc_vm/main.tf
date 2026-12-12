@@ -132,6 +132,12 @@ locals {
         [""],
       ))
     }],
+    # update_reboot = false: the nightly run only stages (no --apply); a planned reboot applies it.
+    var.update_reboot ? [] : [{
+      path    = "/etc/systemd/system/bootc-fetch-apply-updates.service.d/stage-only.conf"
+      content = "# Written by Tofu (modules/bootc_vm, update_reboot = false): stage, never reboot.\n[Service]\nExecStart=\nExecStart=/usr/bin/bootc upgrade --quiet\n"
+      mode    = "0644"
+    }],
     local.window == null ? [] : [{
       path    = "/etc/systemd/system/bootc-fetch-apply-updates.timer.d/window.conf"
       content = "[Timer]\nOnCalendar=\nOnCalendar=${local.window}\n"
@@ -233,6 +239,17 @@ resource "proxmox_virtual_environment_vm" "vm" {
     }
   }
 
+  # PCI passthrough (var.pci_mappings), by cluster resource mapping name.
+  dynamic "hostpci" {
+    for_each = { for i, m in var.pci_mappings : i => m }
+    content {
+      device  = "hostpci${hostpci.key}"
+      mapping = hostpci.value.mapping
+      pcie    = hostpci.value.pcie
+      rombar  = hostpci.value.rombar
+    }
+  }
+
   dynamic "usb" {
     for_each = var.usb_mappings
     content {
@@ -241,6 +258,20 @@ resource "proxmox_virtual_environment_vm" "vm" {
   }
 
   boot_order = ["scsi1"]
+
+  machine = var.machine
+  bios    = var.bios
+
+  # UEFI vars (var.bios = "ovmf"). No pre-enrolled keys: Secure Boot stays off.
+  dynamic "efi_disk" {
+    for_each = var.bios == "ovmf" ? [1] : []
+    content {
+      datastore_id      = var.datastore
+      file_format       = "raw"
+      type              = "4m"
+      pre_enrolled_keys = false
+    }
+  }
 
   network_device {
     mac_address = local.mac_address

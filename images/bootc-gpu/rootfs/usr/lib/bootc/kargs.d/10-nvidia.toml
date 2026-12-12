@@ -1,0 +1,3 @@
+# nouveau must never claim the cards before nvidia does (also blacklisted in modprobe.d, for
+# anything that loads modules after the initramfs).
+kargs = ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau"]

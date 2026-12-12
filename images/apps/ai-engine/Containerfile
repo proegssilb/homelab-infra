@@ -1,0 +1,75 @@
+# ai-engine (github proegssilb/ai-engine) for the GPU VM (tofu/ai_engine.tf): a CUDA build at a
+# pinned commit, run as a Quadlet with the host's NVIDIA driver handed in through CDI
+# (images/bootc-gpu). ai-engine has no release builds yet (its CUDA release asset has never
+# been built), so this is the one build the lab runs. Built by .forgejo/workflows/ai-engine.yml.
+#
+# CUDA 12.4: the last toolkit that still builds for Volta (sm_70) and that the host's 580
+# driver runs. The binary links libcudart/libcublas 12 (from the runtime image) and libcuda
+# (from the host, through CDI). Bump AIE_COMMIT to take a new ai-engine; it must be on main
+# (production runs only merged code).
+
+ARG AIE_COMMIT=27595794d87dbf6397d152242af8e3ec5671a550
+
+# ── web UI (ui/dist, embedded into the binary by crates/daemon/build.rs) ───────────────────
+FROM docker.io/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS source
+ARG AIE_COMMIT
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# A full SHA, so the checkout can't be anything else; the submodules (llama.cpp) are pinned
+# by the commit itself.
+RUN git init -q /src && cd /src \
+    && git remote add origin https://github.com/proegssilb/ai-engine.git \
+    && git fetch -q --depth 1 origin "$AIE_COMMIT" \
+    && git checkout -q FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = "$AIE_COMMIT" \
+    && git submodule update -q --init --depth 1 --recursive
+RUN cd /src/ui && npm ci --no-audit --no-fund && npm run build && test -f dist/index.html
+
+# ── binary ───────────────────────────────────────────────────────────────────────────────
+FROM docker.io/nvidia/cuda:12.4.1-devel-ubuntu22.04@sha256:da6791294b0b04d7e65d87b7451d6f2390b4d36225ab0701ee7dfec5769829f5 AS build
+ARG RUSTUP_VERSION=1.29.3
+ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+ARG RUST_VERSION=1.100.1
+# Ubuntu 22.04's protoc (3.12) predates proto3 optional fields: protoc from its release instead.
+ARG PROTOC_VERSION=37.0
+ARG PROTOC_SHA256=afa8f4004b4c8f446c03359258f6819d57bf061e6a92d5d52b42949a28c6ba88
+# NCCL comes with the devel image; llama.cpp's cmake turns multi-GPU NCCL on when it finds it,
+# but ai-engine's build doesn't link it (undefined ncclAllReduce, ...). Without it llama.cpp
+# splits across cards the way it does on the ollama VM, which has no NCCL either.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git build-essential cmake pkg-config clang libclang-dev unzip \
+    && apt-get purge -y --allow-change-held-packages 'libnccl*' \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/protoc.zip \
+        "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-x86_64.zip" \
+    && echo "${PROTOC_SHA256}  /tmp/protoc.zip" | sha256sum -c - \
+    && unzip -q /tmp/protoc.zip -d /usr/local bin/protoc 'include/*' \
+    && rm /tmp/protoc.zip
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
+RUN curl -fsSL -o /tmp/rustup-init \
+        "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
+    && echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y -q --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" \
+    && rm /tmp/rustup-init
+COPY --from=source /src /src
+WORKDIR /src
+# sm_70 only (the lab's cards); x86-64-v3 (AVX2) runs on the host CPU and on anything newer.
+# libcuda comes from the toolkit's stubs at link time and from the host at run time.
+ENV CUDA_ARCHITECTURES=70 AIE_CPU_TARGET=x86-64-v3 \
+    LIBRARY_PATH=/usr/local/cuda/lib64/stubs
+RUN cargo build --release --locked -p ai-engine --features cuda \
+    && install -m 0755 target/release/ai-engine /ai-engine
+
+# ── runtime ──────────────────────────────────────────────────────────────────────────────
+FROM docker.io/nvidia/cuda:12.4.1-runtime-ubuntu22.04@sha256:517da2300c184c9999ec203c2665244bdebd3578d12fcc7065e83667932643d9
+ARG AIE_COMMIT
+COPY --from=build /ai-engine /usr/local/bin/ai-engine
+# Settings and state: the Quadlet mounts the data disk here and config.toml over it.
+ENV AIE_HOME=/var/lib/ai-engine XDG_RUNTIME_DIR=/run
+LABEL org.opencontainers.image.title="ai-engine" \
+      org.opencontainers.image.description="ai-engine, CUDA 12.4 build for sm_70" \
+      io.github.proegssilb.ai-engine.commit="${AIE_COMMIT}"
+EXPOSE 11435 11436
+ENTRYPOINT ["/usr/local/bin/ai-engine"]
+CMD ["serve"]

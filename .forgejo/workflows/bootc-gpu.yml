@@ -1,0 +1,146 @@
+# Build, test and publish the GPU VM's bootc image (images/bootc-gpu: bootc-base at a pinned
+# digest plus the pinned NVIDIA driver). Modeled on bootc-base.yml, without its canary/stable
+# flow: the GPU VM tracks bootc-gpu:pinned, which only bootc-gpu-pin.yml moves (a deliberate
+# step, docs/bootc-vm-operations.md), and only stages updates.
+#
+#   release branch (RELEASE_BRANCH) -> bootc-gpu:<sha12>, disk package bootc-gpu-disk/<sha12>
+#   other branches                  -> bootc-gpu:branch-<sha12>, bootc-gpu-disk/branch-<sha12>
+#
+# runner01 has no GPU: the module is checked against the image's kernel (vermagic; the build
+# refuses a mismatch too), and the KVM boot test checks the rest of the image boots clean
+# without a card (the NVIDIA unit only starts with ai-engine, which the test doesn't push).
+# Nothing here runs the driver on a card: that happens on the VM, behind greenboot.
+#
+# Auth: secrets.PACKAGE_TOKEN, as bootc-base.yml.
+name: bootc-gpu
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - images/bootc-gpu/**
+      - .forgejo/workflows/bootc-gpu.yml
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      RELEASE_BRANCH: main
+      BIB: quay.io/centos-bootc/bootc-image-builder:latest
+      PODMAN: quay.io/podman/stable:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Names and tags
+        id: n
+        run: |
+          host="${GITHUB_SERVER_URL#https://}"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          short="${GITHUB_SHA::12}"
+          if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; else tag="branch-$short"; fi
+          {
+            echo "host=$host"; echo "owner=$owner"; echo "tag=$tag"
+            echo "image=$host/$owner/bootc-gpu"
+            echo "base=$host/$owner/bootc-base"
+            echo "tester=$host/$owner/bootc-test"
+            echo "pkg=$GITHUB_SERVER_URL/api/packages/$owner/generic/bootc-gpu-disk"
+            echo "vol=bootc-gpu-${GITHUB_RUN_ID}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Registry login
+        run: echo "${{ secrets.PACKAGE_TOKEN }}" | docker login "${{ steps.n.outputs.host }}" -u "${{ steps.n.outputs.owner }}" --password-stdin
+
+      - name: BuildKit builder
+        run: |
+          docker buildx create --name ci --driver docker-container --use \
+            --driver-opt image=docker.io/moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb \
+            --driver-opt network=host >/dev/null
+          docker buildx inspect --bootstrap >/dev/null
+
+      # One buildx --push, plain manifest (see bootc-base.yml for why).
+      - name: Build and push the image
+        id: build
+        run: |
+          set -euo pipefail
+          ref="${{ steps.n.outputs.image }}:${{ steps.n.outputs.tag }}"
+          for attempt in 1 2 3; do
+            if docker buildx build --push --provenance=false --metadata-file meta.json \
+                 --build-arg BASE_IMAGE="${{ steps.n.outputs.base }}" \
+                 --build-arg VERSION="${{ steps.n.outputs.tag }}" \
+                 --build-arg REVISION="$GITHUB_SHA" \
+                 --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                 -t "$ref" -f images/bootc-gpu/Containerfile images/bootc-gpu; then
+              break
+            fi
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::build/push attempt $attempt failed; retrying"; sleep 15
+          done
+          digest=$(python3 -c 'import json; print(json.load(open("meta.json"))["containerimage.digest"])')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Module matches the kernel
+        run: |
+          docker run --rm "${{ steps.n.outputs.image }}@${{ steps.build.outputs.digest }}" bash -euc '
+            k=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-core | head -n1)
+            for m in /usr/lib/modules/$k/extra/nvidia/*.ko; do
+              v=$(modinfo -F vermagic "$m" | cut -d" " -f1)
+              echo "$(basename "$m"): $v"
+              [ "$v" = "$k" ] || { echo "::error::$m is built for $v, the image boots $k"; exit 1; }
+            done
+            modinfo -k "$k" -F version nvidia
+            test "$(modinfo -k "$k" -F version nvidia)" = "$(cat /usr/share/homelab-nvidia-version)"
+            test -e "/usr/lib64/libcuda.so.$(cat /usr/share/homelab-nvidia-version)"
+            nvidia-ctk --version | head -n1'
+
+      # bootc-base's test runner, built from this commit (the boot test and the pushed disk prep).
+      - name: Build and push the test runner
+        run: |
+          set -euo pipefail
+          ref="${{ steps.n.outputs.tester }}:gpu-${{ steps.n.outputs.tag }}"
+          for attempt in 1 2 3; do
+            docker buildx build --pull --push --provenance=false \
+              --build-context push=infra/tofu/modules/bootc_vm/files \
+              -t "$ref" -f images/bootc-test/Containerfile images/bootc-base && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::build/push attempt $attempt failed; retrying"; sleep 15
+          done
+
+      - name: Disk image (bootc-image-builder)
+        run: |
+          set -euo pipefail
+          v="${{ steps.n.outputs.vol }}"
+          src="${{ steps.n.outputs.image }}@${{ steps.build.outputs.digest }}"
+          docker volume create "$v-store" >/dev/null
+          docker volume create "$v-out" >/dev/null
+          docker run --rm --privileged -v "$v-store:/var/lib/containers/storage" "$PODMAN" \
+            podman pull -q "$src"
+          docker run --rm --privileged --cgroupns=host \
+            -v "$v-store:/var/lib/containers/storage" -v "$v-out:/output" \
+            "$BIB" --type qcow2 --rootfs xfs "$src"
+
+      - name: Boot test
+        run: |
+          docker run --rm --device /dev/kvm -v "${{ steps.n.outputs.vol }}-out:/work:ro" \
+            "${{ steps.n.outputs.tester }}:gpu-${{ steps.n.outputs.tag }}" \
+            /work/qcow2/disk.qcow2 --expect-digest "${{ steps.build.outputs.digest }}"
+
+      # Only after the boot test: a broken disk must never become an install source.
+      - name: Publish the disk image
+        run: |
+          set -euo pipefail
+          v="${{ steps.n.outputs.vol }}"
+          c=$(docker create -v "$v-out:/output" "$PODMAN" true)
+          docker cp "$c:/output/qcow2/disk.qcow2" ./bootc-gpu.qcow2
+          docker rm "$c" >/dev/null
+          curl -fsS --user "${{ steps.n.outputs.owner }}:${{ secrets.PACKAGE_TOKEN }}" \
+            --upload-file ./bootc-gpu.qcow2 \
+            "${{ steps.n.outputs.pkg }}/${{ steps.n.outputs.tag }}/bootc-gpu.qcow2"
+          rm -f ./bootc-gpu.qcow2
+
+      - name: Clean up volumes
+        if: always()
+        run: |
+          v="${{ steps.n.outputs.vol }}"
+          docker volume rm -f "$v-store" "$v-out" >/dev/null 2>&1 || true

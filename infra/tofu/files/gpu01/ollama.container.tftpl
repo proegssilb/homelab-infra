@@ -1,0 +1,30 @@
+# Quadlet: Ollama, CPU only, for the embedding models until ai-engine serves embeddings
+# (tofu/gpu01.tf). :11434, mcpgw only (VM firewall). No GPU device: it never touches the cards.
+[Unit]
+Description=Ollama (CPU, embeddings)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=${data_dir}
+StartLimitIntervalSec=0
+
+[Container]
+ContainerName=ollama
+Image=${image}
+Network=host
+Volume=${data_dir}/ollama:/models
+Environment=OLLAMA_HOST=0.0.0.0:11434
+Environment=OLLAMA_MODELS=/models
+Environment=OLLAMA_KEEP_ALIVE=-1
+Environment=OLLAMA_MAX_LOADED_MODELS=1
+Environment=OLLAMA_NUM_PARALLEL=1
+Environment=TZ=UTC
+# Embedding models are small; this keeps a mistaken pull of a big model from starving ai-engine.
+PodmanArgs=--memory=8g
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

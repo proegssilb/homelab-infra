@@ -1,0 +1,20 @@
+# The GPUs for containers: load the driver, create the device nodes, write the CDI spec
+# (/run/cdi/nvidia.yaml) that Quadlets name with AddDevice=nvidia.com/gpu=all.
+# Not enabled on its own: GPU Quadlets pull it in (Requires= + After=), so an image booted
+# without a GPU (the CI boot test) has no failed unit.
+[Unit]
+Description=NVIDIA driver, device nodes and CDI spec
+After=systemd-udev-settle.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/modprobe nvidia
+ExecStart=/usr/sbin/modprobe nvidia-uvm
+# /dev/nvidia-uvm*, then every card's node (nvidia-smi creates the rest).
+ExecStart=/usr/bin/nvidia-modprobe -u -c 0
+ExecStart=/usr/bin/nvidia-smi -L
+# Keeps the driver initialised between clients (startup latency, ECC state).
+ExecStart=/usr/bin/nvidia-smi -pm 1
+ExecStart=/usr/bin/install -d -m 0755 /run/cdi
+ExecStart=/usr/bin/nvidia-ctk --quiet cdi generate --output=/run/cdi/nvidia.yaml

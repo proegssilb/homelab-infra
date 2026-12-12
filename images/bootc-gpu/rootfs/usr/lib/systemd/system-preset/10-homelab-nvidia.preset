@@ -1,0 +1,5 @@
+# The toolkit's own CDI refresh units would run (and fail, restarting) at every boot without a
+# card, e.g. the CI boot test; homelab-nvidia.service does the same job, pulled in only by the
+# Quadlets that use the GPUs. Earlier presets win, so these stay off on a first-boot preset-all.
+disable nvidia-cdi-refresh.path
+disable nvidia-cdi-refresh.service

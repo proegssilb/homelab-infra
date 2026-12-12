@@ -164,3 +164,49 @@ variable "coder_llm_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "gpu01" {
+  description = <<-EOT
+    The GPU VM (tofu/gpu01.tf), replacing the hand-made ollama VM. Off until its cutover
+    (docs/bootc-vm-operations.md, "GPU VM cutover"):
+      enabled           create it (and its DNS record, firewall, disk download)
+      node              the node with the cards (the VM is pinned there: no HA, no migration)
+      gpus              the cards to pass through, as cluster PCI mappings this state creates:
+                        from `lspci -nnD` and `pvesh get /nodes/<node>/hardware/pci` on that node:
+                        path (e.g. 0000:01:00.0), id (vendor:device, e.g. 10de:1234),
+                        subsystem_id (vendor:device), iommu_group. Empty: the VM runs without
+                        them (the data copy step of the cutover, while the old VM holds them)
+      os_datastore      the OS and EFI disks (default: var.datastore); must be reachable from node
+      models_datastore  the models disk (default local-lvm: on the node, fastest model loads)
+      models_size       GiB
+      memory            MiB (default 53248, the ollama VM's; the node has 64 GiB, so while the old
+                        VM still runs, the cutover's copy step gives this one a few GiB)
+  EOT
+  type = object({
+    enabled = optional(bool, false)
+    node    = optional(string, "grunt")
+    gpus = optional(list(object({
+      path         = string
+      id           = string
+      subsystem_id = string
+      iommu_group  = number
+    })), [])
+    os_datastore     = optional(string)
+    models_datastore = optional(string, "local-lvm")
+    models_size      = optional(number, 500)
+    memory           = optional(number, 53248)
+  })
+  default = {}
+}
+
+variable "gpu_disk_version" {
+  description = "bootc-gpu-disk version for a new GPU VM. Null: the one :pinned points at (scripts/disk-version.py). Set it in a rebuild from scratch, with gpu_disk_url."
+  type        = string
+  default     = null
+}
+
+variable "gpu_disk_url" {
+  description = "Where to download the bootc-gpu disk from instead of Forgejo (blade02's DR copy). Null: Forgejo."
+  type        = string
+  default     = null
+}

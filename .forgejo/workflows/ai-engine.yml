@@ -1,0 +1,68 @@
+# Build ai-engine's container image (images/apps/ai-engine: the pinned ai-engine commit, CUDA
+# 12.4, sm_70) for the GPU VM (tofu/gpu01.tf). Its own workflow because the CUDA build takes
+# long (~20+ min) and app-images.yml rebuilds every app on each change. Tags as app-images:
+#   release branch (RELEASE_BRANCH) -> :<sha12>   (what tofu/gpu01.tf pins)
+#   other branches                  -> :branch-<sha12>
+# The binary links libcuda, which only the GPU VM has (CDI): the check here is that it links
+# everything else, not that it runs on a card (runner01 has none).
+name: ai-engine
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - images/apps/ai-engine/**
+      - .forgejo/workflows/ai-engine.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      RELEASE_BRANCH: main
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Registry login
+        run: |
+          echo "${{ secrets.PACKAGE_TOKEN }}" | docker login "${GITHUB_SERVER_URL#https://}" \
+            -u "${GITHUB_REPOSITORY_OWNER,,}" --password-stdin
+
+      # As in app-images.yml: a pinned docker-container builder on podman's Docker API.
+      - name: BuildKit builder
+        run: |
+          docker buildx create --name ci --driver docker-container --use \
+            --driver-opt image=docker.io/moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb \
+            --driver-opt network=host >/dev/null
+          docker buildx inspect --bootstrap >/dev/null
+
+      - name: Build and push
+        id: build
+        run: |
+          set -euo pipefail
+          host="${GITHUB_SERVER_URL#https://}"; owner="${GITHUB_REPOSITORY_OWNER,,}"
+          short="${GITHUB_SHA::12}"
+          if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; else tag="branch-$short"; fi
+          ref="$host/$owner/ai-engine:$tag"
+          for attempt in 1 2 3; do
+            if docker buildx build --pull --push --provenance=false \
+                 --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                 --label org.opencontainers.image.revision="$GITHUB_SHA" \
+                 -t "$ref" -f images/apps/ai-engine/Containerfile images/apps/ai-engine; then
+              break
+            fi
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::attempt $attempt failed; retrying"; sleep 15
+          done
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      # Every library but the driver's must resolve inside the image.
+      - name: Check the binary's libraries
+        run: |
+          set -euo pipefail
+          out=$(docker run --rm --entrypoint ldd "${{ steps.build.outputs.ref }}" /usr/local/bin/ai-engine)
+          echo "$out"
+          missing=$(echo "$out" | grep 'not found' | grep -v 'libcuda\.so' || true)
+          [ -z "$missing" ] || { echo "::error::unresolved libraries: $missing"; exit 1; }
+          echo "pushed ${{ steps.build.outputs.ref }}"

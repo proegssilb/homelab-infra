@@ -1,0 +1,101 @@
+# bootc image for the lab's GPU VM (tofu/ai_engine.tf): bootc-base plus the NVIDIA driver,
+# pinned, and the container toolkit that hands the cards to Quadlets (docs/bootc-lab-design.md).
+#
+# Everything here is pinned and moves only by a commit:
+#   - the base: one bootc-base build by digest (normally the one :stable points at), so the
+#     kernel the module is built for is known. BASE_IMAGE (<registry>/<owner>/bootc-base) comes
+#     from the build (CI passes it; the registry host isn't in this public repo).
+#   - the driver: NVIDIA's .run at a fixed version, checked against its SHA-256. 580 is the last
+#     branch that supports Volta, with the proprietary kernel modules (the open ones don't).
+#   - the container toolkit, by version, from NVIDIA's repo with a pinned key.
+# The kernel module is built in a throwaway stage against the base image's exact kernel
+# (kernel-devel of the same version-release, from Fedora's gpg-checked repos), then only the
+# .ko files are copied in, so the image carries no compiler.
+#
+# Updates: the VM tracks bootc-gpu:pinned, which only a deliberate step moves
+# (docs/bootc-vm-operations.md), and stages updates without rebooting into them.
+
+ARG BASE_IMAGE
+ARG BASE_DIGEST=sha256:b946fcecb397b7e6a7de6ab87d27970723dcb69a857d662c9fdcf18693766ae5
+ARG NVIDIA_VERSION=580.196.11
+ARG NVIDIA_SHA256=cb77267538bfc7823ff14fb1a7834a91e541d8568c93b2ab7ead63f8f7ddea5d
+ARG NCT_VERSION=1.20.1
+
+# ── the driver installer, checked ──────────────────────────────────────────────────────────
+FROM ${BASE_IMAGE}@${BASE_DIGEST} AS driver
+ARG NVIDIA_VERSION
+ARG NVIDIA_SHA256
+RUN curl -fsSL -o /nvidia.run \
+        "https://download.nvidia.com/XFree86/Linux-x86_64/${NVIDIA_VERSION}/NVIDIA-Linux-x86_64-${NVIDIA_VERSION}-no-compat32.run" \
+    && echo "${NVIDIA_SHA256}  /nvidia.run" | sha256sum -c - \
+    && sh /nvidia.run --extract-only --target /nvidia \
+    && rm /nvidia.run
+
+# ── the kernel module, built for the base image's kernel ──────────────────────────────────
+FROM ${BASE_IMAGE}@${BASE_DIGEST} AS kmod
+RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | head -n1) \
+    && dnf -y install --setopt=install_weak_deps=False \
+         "kernel-devel-${kver}" gcc make elfutils-libelf-devel \
+    && echo "$kver" > /kver
+COPY --from=driver /nvidia /nvidia
+RUN kver=$(cat /kver) \
+    && make -C /nvidia/kernel -j"$(nproc)" modules \
+         SYSSRC="/usr/src/kernels/${kver}" SYSOUT="/usr/src/kernels/${kver}" \
+    && mkdir /out \
+    && cp /nvidia/kernel/*.ko /out/ \
+    && for m in /out/*.ko; do \
+         v=$(modinfo -F vermagic "$m" | cut -d' ' -f1); \
+         [ "$v" = "$kver" ] || { echo "$m: vermagic $v, kernel $kver" >&2; exit 1; }; \
+       done
+
+# ── the image ──────────────────────────────────────────────────────────────────────────────
+FROM ${BASE_IMAGE}@${BASE_DIGEST}
+ARG NVIDIA_VERSION
+ARG NCT_VERSION
+ARG VERSION=dev
+ARG REVISION=unknown
+
+COPY rootfs/etc/yum.repos.d/ /etc/yum.repos.d/
+COPY rootfs/etc/pki/rpm-gpg/ /etc/pki/rpm-gpg/
+RUN dnf -y install --setopt=install_weak_deps=False \
+        "nvidia-container-toolkit-${NCT_VERSION}" "nvidia-container-toolkit-base-${NCT_VERSION}" \
+        "libnvidia-container-tools-${NCT_VERSION}" "libnvidia-container1-${NCT_VERSION}" \
+    && dnf clean all \
+    && rm -rf /var/cache/* /var/lib/dnf /var/log/dnf* /var/log/hawkey.log /run/dnf
+
+# The driver's user space (libcuda, NVML, nvidia-smi, nvidia-modprobe), without the kernel
+# module (built above), OpenGL/X, 32-bit libraries, DKMS or anything that loads modules.
+COPY --from=driver /nvidia /tmp/nvidia
+RUN cd /tmp/nvidia \
+    && ./nvidia-installer --silent --accept-license --no-questions --ui=none \
+         --no-kernel-modules --no-x-check --no-nouveau-check --no-distro-scripts \
+         --no-opengl-files --no-install-libglvnd --no-wine-files --no-libglx-indirect \
+         --no-check-for-alternate-installs --no-rpms --no-backup --no-systemd \
+         --log-file-name=/tmp/nvidia-installer.log \
+    || { tail -n 40 /tmp/nvidia-installer.log >&2; exit 1; } ; \
+    cd / && rm -rf /tmp/nvidia /tmp/nvidia-installer.log /var/lib/nvidia /var/log/nvidia-installer.log
+
+COPY --from=kmod /out/ /tmp/nvidia-ko/
+COPY --from=kmod /kver /tmp/kver
+RUN kver=$(cat /tmp/kver) \
+    && install -d "/usr/lib/modules/${kver}/extra/nvidia" \
+    && install -m 0644 /tmp/nvidia-ko/*.ko "/usr/lib/modules/${kver}/extra/nvidia/" \
+    && depmod -a "$kver" \
+    && modinfo -k "$kver" -F version nvidia | grep -qx "${NVIDIA_VERSION}" \
+    && test "$(nvidia-smi --version 2>/dev/null | sed -n 's/^DRIVER version *: *//Ip' | head -n1)" = "${NVIDIA_VERSION}" \
+         -o -e "/usr/lib64/libcuda.so.${NVIDIA_VERSION}" \
+    && rm -rf /tmp/nvidia-ko /tmp/kver
+
+COPY rootfs/ /
+
+RUN echo "${NVIDIA_VERSION}" > /usr/share/homelab-nvidia-version \
+    && systemctl disable nvidia-cdi-refresh.path nvidia-cdi-refresh.service \
+    && rm -rf /var/cache/* \
+    && bootc container lint --fatal-warnings
+
+LABEL org.opencontainers.image.title="bootc-gpu" \
+      org.opencontainers.image.description="bootc-base with the pinned NVIDIA driver for the lab's GPU VM" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      io.github.homelab.nvidia-driver="${NVIDIA_VERSION}" \
+      containers.bootc="1"

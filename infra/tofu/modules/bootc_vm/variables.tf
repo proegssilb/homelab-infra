@@ -96,6 +96,39 @@ variable "registry_mirror_upstreams" {
   default     = ["docker.io", "ghcr.io", "quay.io"]
 }
 
+variable "pci_mappings" {
+  description = <<-EOT
+    Proxmox cluster PCI resource mappings to pass through (hostpci0, hostpci1, ...), e.g. GPUs:
+    {mapping, pcie (needs machine q35), rombar}. The VM then can't migrate: pin it, no HA.
+  EOT
+  type = list(object({
+    mapping = string
+    pcie    = optional(bool, true)
+    rombar  = optional(bool, true)
+  }))
+  default = []
+}
+
+variable "machine" {
+  description = "Proxmox machine type (q35 for PCIe passthrough), or null for Proxmox's default (i440fx)."
+  type        = string
+  default     = null
+}
+
+variable "bios" {
+  description = <<-EOT
+    seabios (Proxmox's default) or ovmf (UEFI; large-BAR passthrough devices want it). ovmf adds an
+    EFI vars disk on `datastore` without pre-enrolled keys, so Secure Boot is off (an out-of-tree
+    kernel module such as NVIDIA's isn't signed). The bootc disk boots either way.
+  EOT
+  type        = string
+  default     = "seabios"
+  validation {
+    condition     = contains(["seabios", "ovmf"], var.bios)
+    error_message = "bios must be seabios or ovmf."
+  }
+}
+
 variable "usb_mappings" {
   description = "Proxmox cluster USB mapping names to pass through (the VM then can't migrate: pin it, no HA)."
   type        = list(string)
@@ -119,13 +152,28 @@ variable "image" {
 }
 
 variable "channel" {
-  description = "Image tag the VM tracks and updates from: canary or stable."
+  description = <<-EOT
+    Image tag the VM tracks and updates from: canary or stable (bootc-base's promotion), or
+    pinned: a tag that only moves by a deliberate step, for an image outside the canary/stable
+    flow (bootc-gpu, tofu/gpu01.tf).
+  EOT
   type        = string
   default     = "stable"
   validation {
-    condition     = contains(["canary", "stable"], var.channel)
-    error_message = "channel must be canary or stable."
+    condition     = contains(["canary", "stable", "pinned"], var.channel)
+    error_message = "channel must be canary, stable or pinned."
   }
+}
+
+variable "update_reboot" {
+  description = <<-EOT
+    true: the nightly update reboots into what it fetched (bootc upgrade --apply in the window).
+    false: it only stages the update (bootc upgrade, no --apply); the VM runs on until someone
+    reboots it, for an uptime-sensitive VM whose reboots are planned (docs/bootc-vm-operations.md).
+    greenboot still rolls a failed update back on that reboot.
+  EOT
+  type        = bool
+  default     = true
 }
 
 variable "update_window" {

@@ -1,0 +1,10 @@
+# NVIDIA Container Toolkit (nvidia-ctk: the CDI spec that hands the GPUs to Quadlets).
+# The key is pinned here (fingerprint C95B 321B 61E8 8C18 09C4  F759 DDCA E044 F796 ECB0),
+# not fetched; the package version is pinned in the Containerfile.
+[nvidia-container-toolkit]
+name=nvidia-container-toolkit
+baseurl=https://nvidia.github.io/libnvidia-container/stable/rpm/$basearch
+repo_gpgcheck=1
+gpgcheck=0
+enabled=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-nvidia-container-toolkit

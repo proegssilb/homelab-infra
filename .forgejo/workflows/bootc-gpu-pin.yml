@@ -1,0 +1,33 @@
+# Move bootc-gpu:pinned, the tag the GPU VM tracks, to a release build: the deliberate step
+# that lets a new GPU image (driver, base) reach the VM (docs/bootc-vm-operations.md). The VM
+# stages it on its next nightly run and boots it at the next planned reboot. Also what a new
+# GPU VM installs from (tofu/gpu01.tf reads :pinned's disk).
+name: bootc-gpu-pin
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release build to pin (<sha12>: a bootc-gpu tag with a published bootc-gpu-disk)"
+        required: true
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pin
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9a-f]{12}$ ]] || { echo "::error::not a release version: $VERSION"; exit 1; }
+          host="${GITHUB_SERVER_URL#https://}"; owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="$host/$owner/bootc-gpu"
+          # Only a build whose boot test passed (its disk was published after it).
+          curl -fsSI -o /dev/null "$GITHUB_SERVER_URL/api/packages/$owner/generic/bootc-gpu-disk/$VERSION/bootc-gpu.qcow2" \
+            || { echo "::error::no bootc-gpu-disk $VERSION: not a tested release build"; exit 1; }
+          echo "${{ secrets.PACKAGE_TOKEN }}" | docker login "$host" -u "$owner" --password-stdin
+          # --prefer-index=false: tag the build's own manifest (same digest as the build).
+          docker buildx imagetools create --prefer-index=false -t "$image:pinned" "$image:$VERSION"
+          echo "bootc-gpu:pinned -> $VERSION"

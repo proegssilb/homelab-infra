@@ -92,7 +92,7 @@ resource "dns_a_record_set" "bootc" {
     mcpgw         = module.mcpgw.ip
     egress01      = module.egress01.ip
     forgejo       = module.forgejo.ip
-  }, { for k, m in module.runner : k => m.ip })
+  }, { for k, m in module.runner : k => m.ip }, { for k, m in module.gpu01 : k => m.ip })
 
   zone      = "${local.zone}."
   name      = each.key

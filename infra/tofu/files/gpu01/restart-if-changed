@@ -1,0 +1,16 @@
+#!/bin/bash
+# restart-if-changed <unit> <file>...: (re)start a unit only when it isn't running or one of its
+# inputs changed since the last time this ran (tofu/gpu01.tf). A push otherwise restarts
+# ai-engine every time, and that unloads the models for minutes.
+set -euo pipefail
+unit=$1; shift
+state=/var/lib/homelab/restart-if-changed
+mkdir -p "$state"
+sum=$(cat "$@" | sha256sum | cut -d' ' -f1)
+if systemctl is-active -q "$unit" && [ "$(cat "$state/$unit" 2>/dev/null)" = "$sum" ]; then
+  echo "$unit: unchanged"
+  exit 0
+fi
+echo "$unit: (re)starting"
+systemctl restart "$unit"
+echo "$sum" > "$state/$unit"
