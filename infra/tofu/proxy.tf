@@ -28,16 +28,21 @@ locals {
   # same files). obs01 probes every vhost (obs01.tf); homepage lists them, grouped by
   # file (homepage.tf).
   proxy_vhost_files = ["platform", "apps", "observability"]
-  proxy_vhosts_by_file = { for f in local.proxy_vhost_files : f =>
-    yamldecode(replace(replace(
+  # server_name: one name, or a list of them (all go in nginx's server_name; names in the lab
+  # zone get a dns01 record). Normalised here: server_name = the first (what homepage links and
+  # obs01 probes), server_names = all of them.
+  proxy_vhosts_by_file = { for f in local.proxy_vhost_files : f => [
+    for v in yamldecode(replace(replace(
       file("${local.proxy_files}/vhosts_${f}.yml"),
       "{{ homelab_domain }}", var.domain),
-    "{{ lab_dns_zone }}", var.zone))["_nginx_vhosts_${f}"]
-  }
+    "{{ lab_dns_zone }}", var.zone))["_nginx_vhosts_${f}"] :
+    merge(v, { server_name = flatten([v.server_name])[0], server_names = flatten([v.server_name]) })
+  ] }
   proxy_vhosts = flatten([for f in local.proxy_vhost_files : local.proxy_vhosts_by_file[f]])
   proxy_vhosts_base = [for v in local.proxy_vhosts : {
     name              = v.name
     server_name       = v.server_name
+    server_names      = v.server_names
     ssl_cert          = v.ssl_cert
     ssl_key           = v.ssl_key
     upstream_protocol = try(v.upstream_protocol, "https")
@@ -65,7 +70,7 @@ locals {
 
   # Vhosts named in the lab zone: dns01 gets an A record to proxy01 for each (dns01.tf), so a
   # new name needs no hand-made alias in UniFi.
-  proxy_zone_vhost_names = sort(distinct([for v in local.proxy_vhosts_base : trimsuffix(v.server_name, ".${var.zone}") if endswith(v.server_name, ".${var.zone}")]))
+  proxy_zone_vhost_names = sort(distinct([for n in flatten([for v in local.proxy_vhosts_base : v.server_names]) : trimsuffix(n, ".${var.zone}") if endswith(n, ".${var.zone}")]))
   proxy_stream_proxies = [
     { name = "forgejo_ssh", listen_port = 2222, upstream = "forgejo.${var.zone}:2222" },
     # Graphite plaintext for senders like TrueNAS (graphite.<domain> instead of obs01's address).
