@@ -52,3 +52,15 @@ agentsvc_network = {
   dhcp_first  = 20
   dhcp_last   = 99
 }
+
+# The GPU VM (infer01.tf), off until its cutover (docs/bootc-vm-operations.md). One entry per card,
+# read on the node with the cards: `pvesh get /nodes/<node>/hardware/pci --pci-class-blacklist ""`
+# (path, id = vendor:device, subsystem_id, iommu_group). Empty gpus: the VM runs without them.
+infer01 = {
+  enabled = false
+  node    = "pve05"
+  gpus = [
+    { path = "0000:01:00.0", id = "10de:0000", subsystem_id = "10de:0000", iommu_group = 10 },
+    { path = "0000:02:00.0", id = "10de:0000", subsystem_id = "10de:0000", iommu_group = 11 },
+  ]
+}
