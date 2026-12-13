@@ -134,7 +134,10 @@ jobs:
           c=$(docker create -v "$v-out:/output" "$PODMAN" true)
           docker cp "$c:/output/qcow2/disk.qcow2" ./bootc-gpu.qcow2
           docker rm "$c" >/dev/null
-          curl -fsS --user "${{ steps.n.outputs.owner }}:${{ secrets.PACKAGE_TOKEN }}" \
+          # Retried: the upload takes a while, and a proxy01 restart meanwhile drops it
+          # (run 72: "Empty reply from server" after a passing boot test).
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 30 \
+            --user "${{ steps.n.outputs.owner }}:${{ secrets.PACKAGE_TOKEN }}" \
             --upload-file ./bootc-gpu.qcow2 \
             "${{ steps.n.outputs.pkg }}/${{ steps.n.outputs.tag }}/bootc-gpu.qcow2"
           rm -f ./bootc-gpu.qcow2
