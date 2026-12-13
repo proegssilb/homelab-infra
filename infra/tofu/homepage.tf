@@ -8,9 +8,8 @@
 # description, icon, href_path, monitor_path and add a widget.
 
 locals {
-  homepage_image       = "ghcr.io/gethomepage/homepage:v2.7.0"
-  homepage_server_name = "home.${var.domain}"
-  homepage_files       = "${path.module}/files/homepage"
+  homepage_image = "ghcr.io/gethomepage/homepage:v2.7.0"
+  homepage_files = "${path.module}/files/homepage"
 
   homepage_groups = [
     { name = "Apps", vhosts = local.proxy_vhosts_by_file["apps"] },
@@ -73,9 +72,10 @@ module "homepage" {
       {
         path = "/etc/containers/systemd/homepage.container"
         content = templatefile("${local.homepage_files}/homepage.container.tftpl", {
-          image        = local.homepage_image
-          allowed_host = local.homepage_server_name
-          config_files = keys(local.homepage_config)
+          image = local.homepage_image
+          # Every name of the homepage vhost (files/proxy/vhosts_apps.yml).
+          allowed_hosts = one([for v in local.proxy_vhosts : v.server_names if v.name == "homepage"])
+          config_files  = keys(local.homepage_config)
         })
       },
       { path = "/etc/greenboot/check/required.d/50-homepage.sh", content = file("${local.homepage_files}/50-homepage.sh"), mode = "0755" },

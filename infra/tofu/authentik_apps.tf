@@ -111,6 +111,7 @@ resource "authentik_provider_oauth2" "mealie" {
   grant_types = ["authorization_code", "refresh_token"]
   allowed_redirect_uris = [
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://meals.${var.domain}/login" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://meals.${var.zone}/login" },
   ]
   property_mappings = [
     data.authentik_property_mapping_provider_scope.openid.id,
@@ -139,8 +140,11 @@ resource "authentik_provider_oauth2" "freshrss" {
   grant_types        = ["authorization_code", "refresh_token"]
   allowed_redirect_uris = [
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.domain}/i/" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.zone}/i/" },
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.domain}:443/i/oidc/" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.zone}:443/i/oidc/" },
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.domain}/i/oidc/" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://rss.${var.zone}/i/oidc/" },
   ]
   property_mappings = [
     data.authentik_property_mapping_provider_scope.openid.id,
@@ -196,6 +200,7 @@ resource "authentik_provider_oauth2" "immich" {
   grant_types = ["authorization_code", "refresh_token"]
   allowed_redirect_uris = [
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://photos.${var.domain}/auth/login" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://photos.${var.zone}/auth/login" },
     # Immich's mobile app always sends this exact custom-scheme callback.
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "app.immich:///oauth-callback" },
   ]
@@ -337,6 +342,7 @@ resource "authentik_provider_oauth2" "homeassistant" {
   grant_types = ["authorization_code", "refresh_token"]
   allowed_redirect_uris = [
     { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://ha.${var.domain}/auth/oidc/callback" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://ha.${var.zone}/auth/oidc/callback" },
   ]
   # groups is required: hass-oidc-auth maps homeassistant-admins (created by hand in
   # Authentik, not in IaC) to the HA admin role.

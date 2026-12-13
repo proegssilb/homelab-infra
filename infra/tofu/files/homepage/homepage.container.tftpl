@@ -1,4 +1,4 @@
-# Quadlet: Homepage, behind proxy01 as ${allowed_host}. Its config files are pushed to
+# Quadlet: Homepage, behind proxy01 as ${join(" and ", allowed_hosts)}. Its config files are pushed to
 # /etc/homepage and mounted one by one, read-only: Homepage writes its logs and seeds any
 # config file it misses into /app/config, which stays inside the container.
 [Unit]
@@ -12,7 +12,7 @@ StartLimitIntervalSec=0
 ContainerName=homepage
 Image=${image}
 PublishPort=3000:3000
-Environment=HOMEPAGE_ALLOWED_HOSTS=${allowed_host}
+Environment=HOMEPAGE_ALLOWED_HOSTS=${join(",", allowed_hosts)}
 %{ for f in config_files ~}
 Volume=/etc/homepage/${f}:/app/config/${f}:ro,z
 %{ endfor ~}
