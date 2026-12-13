@@ -58,7 +58,13 @@ locals {
     # are in authentik_apps.tf (external_host = https://<server_name>), attached to the embedded
     # outpost.
     authentik_forward_auth = try(v.authentik_forward_auth, false)
+    # A Bitwarden item: proxy01 sends `Authorization: Bearer <it>` upstream, replacing whatever
+    # the client sent, so the browser never holds the app's key. Only with authentik_forward_auth
+    # (the key is then reached by logged-in users only). The value is written at push time to a
+    # root-only include (secrets below), never into the conf or state.
+    upstream_bearer_secret = try(v.upstream_bearer_secret, null)
   }]
+  proxy_bearer_vhosts = [for v in local.proxy_vhosts_base : v if v.upstream_bearer_secret != null]
   proxy_vhost_confs = [for v in local.proxy_vhosts_base : merge(v, {
     pool = length(v.upstream_servers) > 1 || v.sticky_cookie != null
   })]
@@ -108,6 +114,10 @@ resource "terraform_data" "proxy_vhost_check" {
     precondition {
       condition     = length(distinct([for v in local.proxy_vhost_confs : v.name])) == length(local.proxy_vhost_confs)
       error_message = "Two vhosts in files/proxy/vhosts_*.yml share a name (one conf file each)."
+    }
+    precondition {
+      condition     = alltrue([for v in local.proxy_bearer_vhosts : v.authentik_forward_auth])
+      error_message = "A vhost with upstream_bearer_secret needs authentik_forward_auth: true (anyone could otherwise use the key)."
     }
   }
 }
@@ -176,6 +186,7 @@ module "proxy" {
       path = "/etc/nginx/conf.d/${v.name}.conf"
       content = templatefile("${local.proxy_files}/vhost.conf.tftpl", {
         v                 = v
+        bearer_include    = "/etc/nginx/secrets/vhost-${v.name}-bearer.conf"
         authentik_outpost = "authentik.${var.zone}:9000" # the embedded outpost (forward auth)
       })
     }],
@@ -188,7 +199,7 @@ module "proxy" {
     "cd /etc/nginx/conf.d && for f in *.conf; do case ' ${join(" ", local.proxy_conf_names)} ' in *\" $f \"*) ;; *) rm -f \"$f\"; echo \"removed stale $f\";; esac; done",
   ]
 
-  secrets = [
+  secrets = concat([
     {
       item    = "proxy/certbot_cloudflare_api_token"
       command = "python3 -c 'import sys; sys.stdout.write(\"dns_cloudflare_api_token = \" + sys.stdin.read().strip() + \"\\n\")' | install -m 0600 /dev/stdin /var/lib/letsencrypt/cloudflare.ini"
@@ -197,7 +208,13 @@ module "proxy" {
     { item = "all/forgejo_keys_client_token", command = "python3 /etc/homelab/proxy/token-include.py forgejo_keys_client /etc/nginx/secrets/forgejo-keys-client.conf 32" },
     # The Forgejo bot's token (write:repository); never leaves the proxy.
     { item = "proxy/nginx_forgejo_keys_forgejo_token", command = "python3 /etc/homelab/proxy/token-include.py forgejo_keys_upstream /etc/nginx/secrets/forgejo-keys-upstream.conf" },
-  ]
+    ], [
+    # upstream_bearer_secret vhosts: the app's API key, sent upstream as a Bearer token.
+    for v in local.proxy_bearer_vhosts : {
+      item    = v.upstream_bearer_secret
+      command = "python3 /etc/homelab/proxy/token-include.py upstream_bearer /etc/nginx/secrets/vhost-${v.name}-bearer.conf 32 Bearer"
+    }
+  ])
 
   # Every push: the Coder allowlist, the certificate (issued only when missing or due), the
   # config test, then the (re)start. A config nginx rejects fails the apply while the running
