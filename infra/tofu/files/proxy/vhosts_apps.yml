@@ -2,6 +2,7 @@
 # proxy01's vhosts (see vhosts_platform.yml).
 _nginx_vhosts_apps:
   - name: forgejo
+    # No lab-zone name: Forgejo's ROOT_URL pins its OAuth callback to this name.
     server_name: "code.{{ homelab_domain }}"
     homepage:
       name: Code
@@ -21,7 +22,9 @@ _nginx_vhosts_apps:
       proxy_request_buffering off;
 
   - name: authentik
-    server_name: "auth.{{ homelab_domain }}"
+    server_name:
+      - "auth.{{ homelab_domain }}"
+      - "auth.{{ lab_dns_zone }}"
     homepage:
       name: Authentik
       description: Single sign-on
@@ -34,6 +37,7 @@ _nginx_vhosts_apps:
       - "authentik.{{ lab_dns_zone }}:9000"
 
   - name: nextcloud
+    # No lab-zone name: OVERWRITEHOST sends every page back to this name.
     server_name: "nc.{{ homelab_domain }}"
     homepage:
       name: Nextcloud
@@ -52,6 +56,7 @@ _nginx_vhosts_apps:
       proxy_read_timeout 3600s;
 
   - name: office
+    # No lab-zone name: Collabora's server_name and Nextcloud's WOPI URL name only this one.
     server_name: "office.{{ homelab_domain }}"
     # Collabora Online, Nextcloud's document editor (opened from nc.); not a homepage row.
     homepage: false
@@ -66,6 +71,7 @@ _nginx_vhosts_apps:
       proxy_read_timeout 36000s;
 
   - name: budget
+    # No lab-zone name: ACTUAL_OPENID_SERVER_HOSTNAME pins the login callback to this name.
     server_name: "budget.{{ homelab_domain }}"
     homepage:
       name: Budget
@@ -80,7 +86,9 @@ _nginx_vhosts_apps:
       - "actual.{{ lab_dns_zone }}:5006"
 
   - name: mealie
-    server_name: "meals.{{ homelab_domain }}"
+    server_name:
+      - "meals.{{ homelab_domain }}"
+      - "meals.{{ lab_dns_zone }}"
     homepage:
       name: Meals
       description: Mealie recipes
@@ -93,7 +101,9 @@ _nginx_vhosts_apps:
       - "mealie.{{ lab_dns_zone }}:9000"
 
   - name: freshrss
-    server_name: "rss.{{ homelab_domain }}"
+    server_name:
+      - "rss.{{ homelab_domain }}"
+      - "rss.{{ lab_dns_zone }}"
     homepage:
       name: RSS
       description: FreshRSS feeds
@@ -107,7 +117,9 @@ _nginx_vhosts_apps:
     probe_module: http_reachable
 
   - name: immich
-    server_name: "photos.{{ homelab_domain }}"
+    server_name:
+      - "photos.{{ homelab_domain }}"
+      - "photos.{{ lab_dns_zone }}"
     homepage:
       name: Photos
       description: Immich photo library
@@ -120,7 +132,9 @@ _nginx_vhosts_apps:
     extra_proxy_params: "client_max_body_size 10g;"
 
   - name: searxng
-    server_name: "search.{{ homelab_domain }}"
+    server_name:
+      - "search.{{ homelab_domain }}"
+      - "search.{{ lab_dns_zone }}"
     homepage:
       name: Search
       description: SearXNG metasearch
@@ -134,7 +148,9 @@ _nginx_vhosts_apps:
       - "searxng.{{ lab_dns_zone }}:8080"
 
   - name: ittools
-    server_name: "tools.{{ homelab_domain }}"
+    server_name:
+      - "tools.{{ homelab_domain }}"
+      - "tools.{{ lab_dns_zone }}"
     homepage:
       name: Tools
       description: IT Tools utilities
@@ -147,6 +163,7 @@ _nginx_vhosts_apps:
       - "ittools.{{ lab_dns_zone }}:8080"
 
   - name: anamnesis
+    # No lab-zone name: ANAMNESIS_BASE_URL pins the login callback to this name.
     server_name: "tasks.{{ homelab_domain }}"
     homepage:
       name: Tasks
@@ -162,6 +179,7 @@ _nginx_vhosts_apps:
     extra_proxy_params: "client_max_body_size 40m;"
 
   - name: coder
+    # No lab-zone name: Coder's access URL pins logins, agents and app links to this name.
     server_name: "dev.{{ homelab_domain }}"
     homepage:
       name: Coder
@@ -178,7 +196,9 @@ _nginx_vhosts_apps:
     access_deny: []   # workspace agents connect back to Coder here
 
   - name: homeassistant
-    server_name: "ha.{{ homelab_domain }}"
+    server_name:
+      - "ha.{{ homelab_domain }}"
+      - "ha.{{ lab_dns_zone }}"
     homepage:
       name: Home Assistant
       description: Home automation
@@ -192,7 +212,9 @@ _nginx_vhosts_apps:
       - "homeassistant.{{ lab_dns_zone }}:8123"
 
   - name: homepage
-    server_name: "home.{{ homelab_domain }}"
+    server_name:
+      - "home.{{ homelab_domain }}"
+      - "home.{{ lab_dns_zone }}"
     homepage: false   # the page itself
     ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
@@ -201,7 +223,9 @@ _nginx_vhosts_apps:
       - "homepage.{{ lab_dns_zone }}:3000"
 
   - name: garage-apps-s3
-    server_name: "s3.{{ homelab_domain }}"
+    server_name:
+      - "s3.{{ homelab_domain }}"
+      - "s3.{{ lab_dns_zone }}"
     homepage: false   # not something you'd click
     ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
@@ -219,6 +243,7 @@ _nginx_vhosts_apps:
   # MCP clients log in through Authentik themselves (OAuth discovery under
   # /.well-known/ on this host).
   - name: mcp
+    # No lab-zone name: MCP clients check the OAuth resource, which names only this host.
     server_name: "mcp.{{ homelab_domain }}"
     homepage: false   # an API, not a page
     ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
@@ -238,6 +263,7 @@ _nginx_vhosts_apps:
   # agentgateway's UI (Authentik login, homelab-admins only). Default-denied
   # to workspaces: it can change what the gateway allows.
   - name: mcp-admin
+    # No lab-zone name: agentgateway's UI login callback names only this host.
     server_name: "mcp-admin.{{ homelab_domain }}"
     homepage:
       name: MCP Gateway

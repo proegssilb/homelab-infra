@@ -2,7 +2,9 @@
 # proxy01's vhosts (see vhosts_platform.yml).
 _nginx_vhosts_observability:
   - name: grafana
-    server_name: "grafana.{{ homelab_domain }}"
+    server_name:
+      - "grafana.{{ homelab_domain }}"
+      - "grafana.{{ lab_dns_zone }}"
     homepage:
       name: Grafana
       description: Dashboards & status

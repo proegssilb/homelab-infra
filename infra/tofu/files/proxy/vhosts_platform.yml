@@ -5,9 +5,15 @@
 # name in the lab zone gets its dns01 record from Tofu (dns01.tf).
 # upstream_bearer_secret: a Bitwarden item proxy01 sends upstream as `Authorization: Bearer`
 # (replacing the client's); only with authentik_forward_auth: true.
+# Older vhosts are on {{ homelab_domain }} (UniFi records, user-owned: never changed or removed
+# here) and also answer at the same label in the lab zone, listed second, unless the app pins its
+# links or login callback to one host (the comment above each such server_name says which).
+# New vhosts: lab zone only.
 _nginx_vhosts_platform:
   - name: proxmox
-    server_name: "proxmox.{{ homelab_domain }}"
+    server_name:
+      - "proxmox.{{ homelab_domain }}"
+      - "proxmox.{{ lab_dns_zone }}"
     homepage:
       name: Proxmox
       description: Virtualization cluster

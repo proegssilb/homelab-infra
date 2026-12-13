@@ -62,9 +62,11 @@ module "dns01" {
 }
 
 # proxy01's vhosts named in the lab zone (files/proxy/vhosts_*.yml, server_name <name>.<zone>):
-# each name points at proxy01, so a new vhost needs no hand-made UniFi alias.
+# each name points at proxy01, so a new vhost needs no hand-made UniFi alias. Also proxy (proxy01
+# itself) and graphite (its Graphite stream proxy): the lab-zone twins of the UniFi records
+# proxy.<domain> and graphite.<domain>, which stay as they are.
 resource "dns_a_record_set" "vhost" {
-  for_each = toset(local.proxy_zone_vhost_names)
+  for_each = toset(concat(local.proxy_zone_vhost_names, ["proxy", "graphite"]))
 
   zone      = "${local.zone}."
   name      = each.key
