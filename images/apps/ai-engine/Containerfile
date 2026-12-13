@@ -8,7 +8,7 @@
 # (from the host, through CDI). Bump AIE_COMMIT to take a new ai-engine; it must be on main
 # (production runs only merged code).
 
-ARG AIE_COMMIT=27595794d87dbf6397d152242af8e3ec5671a550
+ARG AIE_COMMIT=722fe3827f8fd835749fd60617e56d64bee237a9
 
 # ── web UI (ui/dist, embedded into the binary by crates/daemon/build.rs) ───────────────────
 FROM docker.io/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS source
