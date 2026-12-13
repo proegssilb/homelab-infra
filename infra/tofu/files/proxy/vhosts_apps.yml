@@ -270,6 +270,9 @@ _nginx_vhosts_apps:
     upstream_servers:
       - "ollama.{{ homelab_domain }}:11436"
     authentik_forward_auth: true
+    # proxy01 sends ai-engine's API key (needed for pulls, deletes and placement changes), so
+    # the UI never asks for it; the same key the ai-engine daemon reads (AIE_API_KEY).
+    upstream_bearer_secret: ai_engine/api_key
     # The UI lives under /ui/; / on the management port is only "ai-engine is running".
     extra_location_blocks: |
       location = / {

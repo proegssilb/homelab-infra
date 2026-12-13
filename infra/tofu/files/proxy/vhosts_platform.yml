@@ -3,6 +3,8 @@
 # homepage lists them). Placeholders: {{ homelab_domain }}, {{ lab_dns_zone }}.
 # server_name: one name or a list; the first is what homepage links and obs01 probes, and every
 # name in the lab zone gets its dns01 record from Tofu (dns01.tf).
+# upstream_bearer_secret: a Bitwarden item proxy01 sends upstream as `Authorization: Bearer`
+# (replacing the client's); only with authentik_forward_auth: true.
 _nginx_vhosts_platform:
   - name: proxmox
     server_name: "proxmox.{{ homelab_domain }}"
