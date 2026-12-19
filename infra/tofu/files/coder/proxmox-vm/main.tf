@@ -484,6 +484,8 @@ locals {
         models = [
           { id = "qwen4", name = "Qwen4 35B-A3B", reasoning = true, thinkingLevelMap = local.pi_thinking, contextWindow = local.lab_context, maxTokens = 65536 },
           { id = "qwen4-fast", name = "Qwen4 35B-A3B (no thinking)", reasoning = false, contextWindow = local.lab_context, maxTokens = local.lab_output },
+          # qwen4 through ai-engine instead of Ollama (mcpgw.tf), for trying ai-engine.
+          { id = "qwen4-aie", name = "Qwen4 35B-A3B (ai-engine)", reasoning = true, thinkingLevelMap = local.pi_thinking, contextWindow = local.lab_context, maxTokens = 65536 },
           merge(local.pi_cloud_model, { id = "glm-fat", name = "GLM 5.3 (OpenRouter)" }),
           merge(local.pi_cloud_model, { id = "kimi-k3", name = "Kimi K3.1 Pro (OpenRouter)", contextWindow = 409600 }),
           merge(local.pi_cloud_model, { id = "deepseek-v4.1-flash", name = "DeepSeek V4.1 Flash (OpenRouter)" }),

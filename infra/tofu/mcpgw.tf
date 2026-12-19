@@ -31,8 +31,8 @@ locals {
     llm_group     = "coder-users"     # who may use the models: same people as Coder itself
     admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
     # Local upstreams on the hand-managed ollama VM, by an llm_models entry's `upstream`.
-    # ai-engine serves the chat models on both GPUs; Ollama, on CPU only, stays for embeddings
-    # until ai-engine has them.
+    # Ollama serves qwen4 on both GPUs and the CPU-only embedding model; ai-engine serves
+    # qwen4-aie until it takes over.
     local_upstream_urls = {
       aiengine = "http://ollama.${var.domain}:11435/v1"
       ollama   = "http://ollama.${var.domain}:11434/v1"
@@ -50,14 +50,16 @@ locals {
     # overrides: request-body fields the gateway sets when the client didn't / always
     # (agentgateway's llm.models[].defaults and .overrides).
     llm_models = [
-      # Qwen4-35B-A3B (MoE), the lab's coding model; ai-engine keeps it loaded across both GPUs.
-      # model = ai-engine's name for it. Thinking defaults to "high" (levels low..max via
-      # reasoning_effort).
-      { name = "qwen4", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine" },
+      # Qwen4-35B-A3B (MoE), the lab's coding model, from Ollama until ai-engine's cutover (user, 2026-12-19).
+      # Ollama keeps it on both GPUs, preloaded, two slots (hand-managed on the ollama VM). Thinking
+      # defaults to "high" (levels low..max via reasoning_effort).
+      { name = "qwen4", model = "qwen4:35b-a3b", upstream = "ollama" },
       # Same model, thinking off: editors' utility calls (titles, commit messages, summaries).
-      # ai-engine serves one request at a time per model copy, so these queue behind a running
-      # agent turn.
-      { name = "qwen4-fast", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine", overrides = { reasoning_effort = "none" } },
+      # Ollama's second slot takes them, so they don't wait behind an agent turn.
+      { name = "qwen4-fast", model = "qwen4:35b-a3b", upstream = "ollama", overrides = { reasoning_effort = "none" } },
+      # The same model through ai-engine, for trying it before the cutover. It shares the GPUs
+      # with Ollama, which holds them while qwen4 is loaded there.
+      { name = "qwen4-aie", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine" },
       # Embeddings (/llm/v1/embeddings). The Ollama model is a CPU-only copy of
       # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
       # or swaps out, the chat models.
