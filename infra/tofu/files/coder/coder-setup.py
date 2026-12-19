@@ -10,6 +10,9 @@
 3. Pushes the template only when its source or variables changed since the last successful push
    (sha256 of both, recorded in /var/lib/coder/template.pushed). A session for this push only,
    logged out again: no long-lived Owner token anywhere.
+4. Coder Agents: makes sure the providers and models in setup.json's `agents` exist (created
+   when missing, a provider's base URL put back when it differs). Models and providers added in
+   the UI are left alone.
 
 The password comes from /run/homelab-coder/admin_password (written by the push, deleted here)
 and reaches Coder in a JSON body or the container's environment, never a command line. Prints
@@ -41,7 +44,11 @@ def api(method: str, path: str, body=None, token=None) -> tuple[int, dict]:
             raw = r.read()
             return r.status, json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
-        return e.code, {}
+        # Coder's error bodies: a message and field validations, no secrets.
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
 
 
 def wait_healthy() -> None:
@@ -106,6 +113,45 @@ def push_template(token: str) -> None:
         sys.exit(f"template push failed (rc {r.returncode})")
 
 
+def why(body: dict) -> str:
+    return "; ".join([body.get("message", "")] + [f"{v.get('field')}: {v.get('detail')}" for v in body.get("validations") or []])
+
+
+def ensure_agents(token: str) -> None:
+    status, org = api("GET", "/api/v2/organizations/default", token=token)
+    if status != 200:
+        sys.exit(f"default organization: HTTP {status}")
+    for p in CFG.get("agents", {}).get("providers", []):
+        status, have = api("GET", f"/api/v2/ai/providers/{p['name']}", token=token)
+        if status == 404:
+            # Ollama ignores the key; Coder's OpenAI client wants one. Not a secret.
+            status, have = api("POST", "/api/v2/ai/providers", {
+                "type": p["type"], "name": p["name"], "display_name": p["display_name"],
+                "enabled": True, "base_url": p["base_url"], "api_keys": [p["api_key"]]}, token)
+            if status != 201:
+                sys.exit(f"Coder Agents provider {p['name']}: create failed (HTTP {status}: {why(have)})")
+            print(f"Coder Agents provider {p['name']}: created")
+        elif status != 200:
+            sys.exit(f"Coder Agents provider {p['name']}: HTTP {status}")
+        elif have["base_url"] != p["base_url"] or not have["enabled"]:
+            status, have = api("PATCH", f"/api/v2/ai/providers/{p['name']}",
+                               {"base_url": p["base_url"], "enabled": True}, token)
+            if status != 200:
+                sys.exit(f"Coder Agents provider {p['name']}: update failed (HTTP {status}: {why(have)})")
+            print(f"Coder Agents provider {p['name']}: updated")
+        status, listed = api("GET", f"/api/v2/organizations/{org['id']}/chats/models", token=token)
+        if status != 200:
+            sys.exit(f"Coder Agents models: HTTP {status}: {why(listed)}")
+        for m in p["models"]:
+            if any(x["model"] == m["model"] and x["ai_provider_id"] == have["id"] for x in listed.get("models") or []):
+                continue
+            status, body = api("POST", f"/api/v2/organizations/{org['id']}/chats/models",
+                               {"ai_provider_id": have["id"], **m}, token)
+            if status != 201:
+                sys.exit(f"Coder Agents model {m['model']}: create failed (HTTP {status}: {why(body)})")
+            print(f"Coder Agents model {m['model']}: created")
+
+
 def main() -> int:
     with open(SECRET) as f:
         password = f.read().strip()
@@ -128,6 +174,7 @@ def main() -> int:
             with open(STATE, "w") as f:
                 f.write(want + "\n")
             print(f"template {CFG['template']}: pushed")
+        ensure_agents(token)
     finally:
         api("POST", "/api/v2/users/logout", {}, token)
     return 0

@@ -46,6 +46,28 @@ locals {
     ntp_server             = "egress01.${var.zone}"
     llm_base_url           = "https://mcp.${var.domain}/llm/v1"
   }
+
+  # Coder Agents (the chat in Coder's UI; its agent loop runs here, on the Coder server, not in
+  # workspaces). The push creates these when missing (files/coder/coder-setup.py); the UI can add
+  # more. qwen4 comes straight from Ollama on the hand-managed ollama VM (both GPUs, two slots),
+  # not through mcpgw: mcpgw wants each user's own Authentik token and Coder Agents sends a
+  # provider-wide key. Coder's own login (coder-users) is what limits who uses it.
+  coder_agents = {
+    providers = [{
+      type         = "openai-compat"
+      name         = "lab-ollama"
+      display_name = "Lab Ollama"
+      base_url     = "http://ollama.${var.domain}:11434/v1"
+      api_key      = "ollama" # Ollama ignores it; Coder's OpenAI client wants one
+      models = [{
+        model        = "qwen4:35b-a3b"
+        display_name = "Qwen4 35B-A3B (lab)"
+        is_default   = true
+        # Ollama's OLLAMA_CONTEXT_LENGTH on the ollama VM.
+        context_limit = 262144
+      }]
+    }]
+  }
 }
 
 module "coder" {
@@ -81,7 +103,7 @@ module "coder" {
     { path = "/etc/coder/templates/${local.coder_template}/pi_settings.py", content = file("${local.coder_files}/${local.coder_template}/pi_settings.py") },
     { path = "/etc/coder/templates/${local.coder_template}/pi_lab_output_cap.ts", content = file("${local.coder_files}/${local.coder_template}/pi_lab_output_cap.ts") },
     { path = "/etc/coder/templates/${local.coder_template}.vars.yml", content = join("", [for k, v in local.coder_template_vars : "${k}: ${jsonencode(tostring(v))}\n"]) },
-    { path = "/etc/coder/setup.json", content = jsonencode({ admin_username = "coder-admin", admin_email = "coder-admin@${var.domain}", template = local.coder_template }) },
+    { path = "/etc/coder/setup.json", content = jsonencode({ admin_username = "coder-admin", admin_email = "coder-admin@${var.domain}", template = local.coder_template, agents = local.coder_agents }) },
     { path = "/etc/coder/coder-setup.py", content = file("${local.coder_files}/coder-setup.py"), mode = "0755" },
     # The public half of the workspace key (the private half comes from Bitwarden below).
     { path = "/var/lib/coder/workspace-ssh/id_ed25519.pub", content = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDPx9k/tH1Z/B45jbQ0fpTDtBR1DYt5i4Ct1ncBJqVec coder-workspaces\n" },
@@ -121,7 +143,7 @@ module "coder" {
 #      dev.<domain>, Authentik at auth.<domain> for OIDC login, the deploy-key proxy on 9443 that
 #      mints workspace keys, and the bootc image updates from code.<domain>), PostgreSQL on
 #      coderdb, SSH into workspaces (agent install), the apt cache and the registry mirror
-#      (aptcache01), Loki, gateway DNS, and the internet (container images, Terraform providers,
+#      (aptcache01), Loki, Ollama on the ollama VM (Coder Agents' model), gateway DNS, and the internet (container images, Terraform providers,
 #      registry.coder.com modules, NTP): everything outside the private ranges.
 module "coder_firewall" {
   source = "./modules/vm_firewall"
@@ -142,6 +164,7 @@ module "coder_firewall" {
     { type = "out", action = "ACCEPT", proto = "tcp", dport = "22", dest = var.agents_cidr, comment = "SSH into workspaces (agent install)" },
     { type = "out", action = "ACCEPT", proto = "tcp", dport = "3142,5000", dest = module.aptcache01.ip, comment = "apt-cacher-ng and the registry mirror (Zot)" },
     { type = "out", action = "ACCEPT", proto = "tcp", dport = "3100", dest = module.obs02.ip, comment = "Alloy -> Loki" },
+    { type = "out", action = "ACCEPT", proto = "tcp", dport = "11434", dest = local.ollama_fw_ip, comment = "Coder Agents -> Ollama (qwen4) on the ollama VM" },
     { type = "out", action = "ACCEPT", macro = "DNS", dest = join(",", var.network.dns_servers), comment = "DNS (gateway)" },
     { type = "out", action = "ACCEPT", dest = "+guest/internet", comment = "Internet: images, providers, modules, NTP" },
   ]

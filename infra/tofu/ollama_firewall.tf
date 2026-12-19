@@ -6,7 +6,8 @@
 #
 # - 11435, ai-engine's inference port, and 11434, Ollama: the MCP gateway
 #   only; it serves them to Coder workspaces (agentgateway's `llm` section,
-#   mcpgw.tf). Neither has authentication for inference.
+#   mcpgw.tf). Neither has authentication for inference. Ollama (11434) also
+#   from the Coder server, for Coder Agents (coder.tf, local.coder_agents).
 # - 11436, ai-engine's management port (web UI, pulls, placement; its
 #   `management_listen`): proxy01 only, where ai.<zone> puts Authentik's
 #   forward auth in front of it (files/proxy/vhosts_apps.yml). ai-engine's API
@@ -19,8 +20,10 @@
 # VM publishes a port past the guest's INPUT chain (Docker does).
 
 locals {
-  ollama_fw_vmid     = 100
-  ollama_fw_node     = "grunt"
+  ollama_fw_vmid = 100
+  ollama_fw_node = "grunt"
+  # Its address (from the gateway's DHCP: the VM predates the static scheme). Update it if that moves.
+  ollama_fw_ip       = cidrhost(var.network.subnet, 54)
   ollama_model_ports = "11434,11435"
   ai_engine_mgmt     = "11436"
 }
@@ -50,6 +53,14 @@ resource "proxmox_virtual_environment_firewall_rules" "ollama" {
     dport   = local.ollama_model_ports
     source  = module.mcpgw.ip
     comment = "ai-engine and Ollama from the MCP gateway"
+  }
+  rule {
+    type    = "in"
+    action  = "ACCEPT"
+    proto   = "tcp"
+    dport   = "11434"
+    source  = module.coder.ip
+    comment = "Ollama from the Coder server (Coder Agents)"
   }
   rule {
     type    = "in"
