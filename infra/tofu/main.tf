@@ -33,7 +33,7 @@ locals {
   }
 }
 
-# The disk version :stable points at (scripts/disk-version.py: the image's revision label).
+# The disk version :stable points at (scripts/disk-version.py: the image's version label).
 # Skipped when the tfvar install_disk_version is set (a rebuild from scratch, before Forgejo
 # has the image).
 data "external" "stable_disk" {

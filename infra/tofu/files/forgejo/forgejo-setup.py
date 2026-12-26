@@ -7,7 +7,7 @@ after Forgejo starts (tofu/forgejo.tf). Idempotent, like the Ansible role it rep
 2. The runner: `forgejo-cli actions register` with the shared secret
    (/run/homelab-forgejo/runner_secret), so a runner holding the same secret connects with no
    one-time token. Same secret -> same runner. --keep-labels: without it, register blanks the
-   runner's labels until it reconnects.
+   runner's labels until it restarts (it declares them only then), and no job matches it.
 Secrets reach the CLI on stdin or in its argv inside the container only (the role did the
 same for add-oauth), are deleted here, and are never printed.
 """
@@ -25,6 +25,18 @@ SECRETS = "/run/homelab-forgejo"
 def forgejo(*args, stdin=None):
     return subprocess.run(["podman", "exec", "-i", "--user", "1000", "forgejo-app", "forgejo", *args],
                           input=stdin, text=True, capture_output=True)
+
+
+def runner_labels():
+    """The labels Forgejo holds for the runner, as a set (empty: not registered, or blanked)."""
+    r = subprocess.run(["podman", "exec", "-i", "forgejo-db", "psql", "-U", "forgejo", "-d", "forgejo",
+                        "-At", "-v", "ON_ERROR_STOP=1", "-v", f"name={CFG['runner_name']}"],
+                       input="SELECT agent_labels FROM action_runner WHERE name = :'name' "
+                             "AND coalesce(deleted, 0) = 0;",
+                       text=True, capture_output=True)
+    if r.returncode:
+        sys.exit(f"reading the runner's labels failed (rc {r.returncode}): {r.stderr.strip()[:200]}")
+    return {label for row in r.stdout.splitlines() for label in json.loads(row or "[]") or [] if label}
 
 
 def secret(name):
@@ -61,12 +73,16 @@ def main() -> int:
         print("Authentik source: added")
 
     # forgejo-cli takes stdin verbatim and wants exactly the secret (40 characters, no newline).
-    # --secret-stdin is a string flag whose value is ignored: "-" keeps it from swallowing the
-    # next argument.
+    # --secret-stdin takes no value since Forgejo 17 (it was a string flag before): with a "-"
+    # after it, --keep-labels was silently ignored and the runner lost its labels.
+    before = runner_labels()
     reg = forgejo("forgejo-cli", "actions", "register", "--name", CFG["runner_name"],
-                  "--secret-stdin", "-", "--keep-labels", stdin=runner)
+                  "--secret-stdin", "--keep-labels", stdin=runner)
     if reg.returncode:
         sys.exit(f"runner registration failed (rc {reg.returncode})")
+    if before and not runner_labels():
+        sys.exit(f"registering runner {CFG['runner_name']} blanked its labels, so no CI job will start: "
+                 f"restart forgejo-runner.service on it")
     print(f"runner {CFG['runner_name']}: registered")
     return 0
 
