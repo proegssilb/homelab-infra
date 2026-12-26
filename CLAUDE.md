@@ -81,7 +81,8 @@ outage is an incident to fix, not to route around. CI runs on Forgejo Actions (r
 **OpenTofu** creates every VM and configures it. VMs boot the shared bootc image
 (`images/bootc-base`: the OS and the agents every VM runs); Tofu pushes each VM's config, Quadlets
 and Bitwarden secrets over SSH (`modules/bootc_vm`, `scripts/push-vm.py`). Apps run as containers
-from public images or `images/apps/`.
+from public images or `images/apps/` (all but ai-engine have a `test.sh`,
+which CI runs before it pushes the image).
 **Ansible** is left with what Tofu can't create: blade02 (the bootstrap node, needed before any
 state exists) and the hypervisors' observability. The user is leaning away from Ansible: don't add
 roles; new work goes in Tofu and the images.
@@ -379,10 +380,14 @@ belongs in the image, not in cloud-init.
 `RENOVATE_TOKEN`, `RENOVATE_GITHUB_COM_TOKEN`), configured by `renovate.json`: a few grouped PRs in the
 first week of the month (lab apps, core services, CI and image builds, tofu providers, workspace tools,
 Home Assistant). Majors and Authentik's year.month releases wait for a tick on the Dependency Dashboard
-issue; PostgreSQL majors are off. Merging deploys nothing: the next `just cluster-up` does. New versions
-are at least 14 days old where the registry gives a release date (of the container registries, only Docker
-Hub does). An image is picked up when it's a `"registry/name:tag"` string in `tofu/*.tf` or an `Image=`
-line in a `.container` file. Not covered, bump by hand: `.tool-versions` with `iac_tools` (checksums), the
+issue; PostgreSQL majors are off. Merging deploys nothing: the next `just cluster-up` does. Two PRs merge
+themselves once their workflow passes (allowed by the user, 2026-12-26): the dated Debian container that
+builds the workspace disk, and the GPU image's `BASE_DIGEST`, moved to the bootc-base build `:stable`
+points at. Everything else waits for the user; the lab's own images (unbound, rsyslog, apt-cacher-ng)
+have start tests in `app-images.yml`, and their pins in Tofu are bumped by hand. New versions are at
+least 14 days old where the registry gives a release date (of the container registries, only Docker Hub
+does). An image is picked up when it's a `"registry/name:tag"` string in `tofu/*.tf` or an `Image=` line
+in a `.container` file. Not covered, bump by hand: `.tool-versions` with `iac_tools` (checksums), the
 NVIDIA driver, the ai-engine build tools, hass-oidc-auth, pi-continuity and the Debian cloud image.
 
 ### Secrets
