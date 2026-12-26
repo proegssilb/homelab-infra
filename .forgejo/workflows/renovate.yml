@@ -1,0 +1,46 @@
+# Self-hosted Renovate: grouped dependency update PRs on this Forgejo repository, configured by
+# renovate.json.
+# Scheduled workflows run only from the default branch (main).
+#
+# Secrets:
+#   RENOVATE_TOKEN             Forgejo token of the renovate-bot account (write on this
+#                              repository): branches, PRs and the Dependency Dashboard issue.
+#   RENOVATE_GITHUB_COM_TOKEN  A github.com token with no scopes (read-only public access).
+#                              Version lookups on github.com (actions/checkout, Pi, gh) and
+#                              release notes need it.
+# Variable:
+#   RENOVATE_GIT_AUTHOR        "renovate-bot <address>", the author of its commits. Not written
+#                              here: this repository is public and the address names the domain.
+name: renovate
+
+on:
+  # PRs only open in the first week of the month (renovate.json); the other runs pick up ticks
+  # on the dashboard and keep open PRs current. For a tick right away: run it by hand.
+  schedule:
+    - cron: "53 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    # Renovate's own image, pinned like any other dependency (tag + digest).
+    container:
+      image: ghcr.io/renovatebot/renovate:44.198.0@sha256:9ace7c60234605b242fa7edf44f77a70a17f3b0e963e8e969bd59341a5b4295d
+    timeout-minutes: 60
+    steps:
+      - name: renovate
+        env:
+          RENOVATE_PLATFORM: forgejo
+          RENOVATE_ENDPOINT: ${{ github.server_url }}/api/v1
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_GIT_AUTHOR: ${{ vars.RENOVATE_GIT_AUTHOR }}
+          # The repository already carries renovate.json: never open an onboarding PR.
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          # Docker Hub refuses page 11 of a tag list without a login, and Renovate then falls back to a
+          # list without dates, which skips minimumReleaseAge. 10 pages = the 1000 newest tags.
+          RENOVATE_DOCKER_MAX_PAGES: "10"
+          GITHUB_COM_TOKEN: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
+          LOG_LEVEL: info
+        run: renovate

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Few, grouped PRs, opened in the first week of the month. Merging one changes nothing on a VM until the next `just cluster-up`.",
+    "Major versions never open a PR on their own: they wait on the Dependency Dashboard issue until ticked."
+  ],
+  "extends": ["config:recommended"],
+  "timezone": "America/New_York",
+  "schedule": ["* * 1-7 * *"],
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "14 days",
+  "asdf": { "enabled": false },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container images pinned in Tofu locals: \"registry/name:tag\", with or without @sha256",
+      "managerFilePatterns": ["/^infra/tofu/[^/]+\\.tf$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9.-]+\\.[a-z]+/[a-z0-9._/-]+):(?<currentValue>[A-Za-z0-9._-]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Images named in workflow env vars and shell commands",
+      "managerFilePatterns": ["/^\\.forgejo/workflows/.+\\.yml$/"],
+      "matchStrings": [
+        "(?:BUILDER: |--driver-opt image=)(?<depName>[a-z0-9.-]+\\.[a-z]+/[a-z0-9._/-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "GitHub release downloads in the Coder template, with their SHA-256",
+      "managerFilePatterns": ["/^infra/tofu/files/coder/proxmox-vm/main\\.tf$/"],
+      "matchStrings": [
+        "version = \"(?<currentValue>[0-9.]+)\"\\s+url\\s+= \"https://github\\.com/(?<depName>[^/\"]+/[^/\"]+)/releases/download/[^\"]+\"\\s+sha256\\s+= \"(?<currentDigest>[a-f0-9]{64})\"(?:\\s+root\\s+= \"[^\"]+\")?"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Majors: wait for a tick on the dashboard",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Only Docker Hub reports when a tag was pushed. Without this, updates from ghcr, quay and codeberg would wait forever for a release date",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "matchFileNames": ["infra/tofu/**"],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "lab apps"
+    },
+    {
+      "description": "What the rest of the lab leans on, apart from the apps so it can be applied with more care",
+      "matchFileNames": [
+        "infra/tofu/aptcache01.tf",
+        "infra/tofu/authentik.tf",
+        "infra/tofu/coderdb.tf",
+        "infra/tofu/egress01.tf",
+        "infra/tofu/files/pdns/**",
+        "infra/tofu/forgejo.tf",
+        "infra/tofu/garage-apps.tf",
+        "infra/tofu/pg01.tf",
+        "infra/tofu/proxy.tf",
+        "infra/tofu/runner01.tf",
+        "infra/tofu/tsrouters.tf"
+      ],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "core services"
+    },
+    {
+      "matchFileNames": [".forgejo/**", "images/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "CI and image builds"
+    },
+    {
+      "matchDatasources": ["terraform-provider", "terraform-module"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "tofu providers"
+    },
+    {
+      "matchDatasources": ["github-release-attachments"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "workspace tools"
+    },
+    {
+      "description": "Date-based versions: a new year isn't a major",
+      "matchPackageNames": ["docker.io/actualbudget/actual-server", "docker.io/collabora/code"],
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false,
+      "groupName": "lab apps"
+    },
+    {
+      "description": "Date-based versions ending in a commit",
+      "matchPackageNames": ["docker.io/searxng/searxng", "docker.io/corentinth/it-tools"],
+      "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[0-9a-f]+$",
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false,
+      "groupName": "lab apps"
+    },
+    {
+      "description": "Monthly feature releases with breaking changes: on its own, so it can't hold up the apps",
+      "matchPackageNames": ["ghcr.io/home-assistant/home-assistant"],
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false,
+      "groupName": "Home Assistant"
+    },
+    {
+      "description": "Authentik's year.month releases need its release notes read, and the provider's minor has to match the server's (versions.tf)",
+      "matchPackageNames": ["ghcr.io/goauthentik/server", "goauthentik/authentik"],
+      "matchUpdateTypes": ["major", "minor"],
+      "groupName": "authentik",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Nextcloud upgrades one major at a time",
+      "matchPackageNames": ["docker.io/library/nextcloud"],
+      "separateMultipleMajor": true
+    },
+    {
+      "description": "nginx's stable branches have an even minor",
+      "matchPackageNames": ["docker.io/library/nginx"],
+      "allowedVersions": "/^\\d+\\.\\d*[02468]\\./"
+    },
+    {
+      "description": "A PostgreSQL major needs a planned dump and restore",
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Held on purpose: Immich's database stays on this pgvector (immich.tf), and CUDA 12.4 still builds for the lab's Volta cards",
+      "matchPackageNames": ["ghcr.io/immich-app/postgres", "docker.io/nvidia/cuda"],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": ["ghcr.io/catthehacker/ubuntu"],
+      "versioning": "regex:^act-(?<major>\\d+)\\.(?<minor>\\d+)-(?<patch>\\d{8})$"
+    },
+    {
+      "matchPackageNames": ["docker.io/tonistiigi/binfmt"],
+      "versioning": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "Dated Debian builds, same release",
+      "matchPackageNames": ["docker.io/library/debian"],
+      "matchFileNames": [".forgejo/**"],
+      "versioning": "regex:^trixie-(?<major>\\d{4})(?<minor>\\d{2})(?<patch>\\d{2})-slim$",
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false,
+      "groupName": "CI and image builds"
+    }
+  ]
+}

@@ -369,6 +369,18 @@ belongs in the image, not in cloud-init.
   `scripts/bw-run -- scripts/bw-generate.py dns/tsig-tofu --rotate`, then targeted-apply dns01's push
   before a full apply (a full plan refreshes records with the new key first and fails NOTAUTH).
 
+### Dependency updates (Renovate)
+
+`.forgejo/workflows/renovate.yml` runs Renovate as the `renovate-bot` account (repo secrets
+`RENOVATE_TOKEN`, `RENOVATE_GITHUB_COM_TOKEN`), configured by `renovate.json`: a few grouped PRs in the
+first week of the month (lab apps, core services, CI and image builds, tofu providers, workspace tools,
+Home Assistant). Majors and Authentik's year.month releases wait for a tick on the Dependency Dashboard
+issue; PostgreSQL majors are off. Merging deploys nothing: the next `just cluster-up` does. New versions
+are at least 14 days old where the registry gives a release date (of the container registries, only Docker
+Hub does). An image is picked up when it's a `"registry/name:tag"` string in `tofu/*.tf` or an `Image=`
+line in a `.container` file. Not covered, bump by hand: `.tool-versions` with `iac_tools` (checksums), the
+NVIDIA driver, the ai-engine build tools, hass-oidc-auth, pi-continuity and the Debian cloud image.
+
 ### Secrets
 
 Every secret is an item in Bitwarden folder `homelab`, named `<scope>/<var>`
