@@ -9,6 +9,7 @@
   "schedule": ["* * 1-7 * *"],
   "prHourlyLimit": 0,
   "minimumReleaseAge": "14 days",
+  "platformAutomerge": false,
   "asdf": { "enabled": false },
   "customManagers": [
     {
@@ -27,6 +28,15 @@
       "matchStrings": [
         "(?:BUILDER: |--driver-opt image=)(?<depName>[a-z0-9.-]+\\.[a-z]+/[a-z0-9._/-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The bootc-base build under the GPU image: the one :stable points at, which has run on the canary VMs for 24 h. renovate.yml adds the registry's address",
+      "managerFilePatterns": ["/^images/bootc-gpu/Containerfile$/"],
+      "matchStrings": ["ARG BASE_DIGEST=(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "depNameTemplate": "minifig/bootc-base",
+      "currentValueTemplate": "stable",
       "datasourceTemplate": "docker"
     },
     {
@@ -156,13 +166,20 @@
       "versioning": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },
     {
-      "description": "Dated Debian builds, same release",
+      "description": "Dated Debian builds, same release: merged by Renovate once workspace-base.yml has built and booted a disk with it",
       "matchPackageNames": ["docker.io/library/debian"],
       "matchFileNames": [".forgejo/**"],
       "versioning": "regex:^trixie-(?<major>\\d{4})(?<minor>\\d{2})(?<patch>\\d{2})-slim$",
       "separateMajorMinor": false,
       "dependencyDashboardApproval": false,
-      "groupName": "CI and image builds"
+      "groupName": "Debian build container",
+      "automerge": true
+    },
+    {
+      "description": "Merged by Renovate once bootc-gpu.yml has built and booted it. The GPU VM only gets it when bootc-gpu-pin is run",
+      "matchPackageNames": ["minifig/bootc-base"],
+      "groupName": "soaked bootc-base",
+      "automerge": true
     }
   ]
 }

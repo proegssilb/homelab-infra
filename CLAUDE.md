@@ -375,11 +375,15 @@ belongs in the image, not in cloud-init.
 `RENOVATE_TOKEN`, `RENOVATE_GITHUB_COM_TOKEN`), configured by `renovate.json`: a few grouped PRs in the
 first week of the month (lab apps, core services, CI and image builds, tofu providers, workspace tools,
 Home Assistant). Majors and Authentik's year.month releases wait for a tick on the Dependency Dashboard
-issue; PostgreSQL majors are off. Merging deploys nothing: the next `just cluster-up` does. New versions
-are at least 14 days old where the registry gives a release date (of the container registries, only Docker
-Hub does). An image is picked up when it's a `"registry/name:tag"` string in `tofu/*.tf` or an `Image=`
-line in a `.container` file. Not covered, bump by hand: `.tool-versions` with `iac_tools` (checksums), the
-NVIDIA driver, the ai-engine build tools, hass-oidc-auth, pi-continuity and the Debian cloud image.
+issue; PostgreSQL majors are off. Merging deploys nothing: the next `just cluster-up` does. Two PRs merge
+themselves once their workflow passes (allowed by the user, 2026-12-26): the dated Debian container that
+builds the workspace disk, and the GPU image's `BASE_DIGEST`, moved to the bootc-base build `:stable`
+points at. Everything else waits for the user; unbound, rsyslog and apt-cacher-ng need a start test
+before their pins in Tofu are bumped. New versions are at least 14 days old where the registry gives a
+release date (of the container registries, only Docker Hub does). An image is picked up when it's a
+`"registry/name:tag"` string in `tofu/*.tf` or an `Image=` line in a `.container` file. Not covered, bump
+by hand: `.tool-versions` with `iac_tools` (checksums), the NVIDIA driver, the ai-engine build tools,
+hass-oidc-auth, pi-continuity and the Debian cloud image.
 
 ### Secrets
 
