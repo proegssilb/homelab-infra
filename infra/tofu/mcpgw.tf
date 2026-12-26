@@ -35,6 +35,10 @@ locals {
     local_upstream_urls = {
       aiengine = "http://ollama.${var.domain}:11435/v1"
       ollama   = "http://ollama.${var.domain}:11434/v1"
+      # A plain llama-server (llama.cpp master) for eval candidates Ollama and ai-engine can't
+      # load yet, run by hand from /srv/ollama/architect-eval on the VM. It needs both GPUs, so
+      # it takes turns with Ollama's qwen4: only one of them is loaded at a time.
+      llamacpp = "http://ollama.${var.domain}:8090/v1"
     }
 
     # Upstream MCP servers, file-defined (the IaC half; the UI can add more on top). Each entry:
@@ -63,6 +67,13 @@ locals {
       # its store by hand, all in RAM with an 8192-token context (its saved placement), so it takes
       # no VRAM from the chat models. A longer input is refused (400), where Ollama cut it.
       { name = "qwen3-embedding", model = "local/qwen3-embedding:0.6b", upstream = "aiengine" },
+      # Temp hack: the architect eval's other graders, on Ollama (dropped in d9ab57b, not restored by #22).
+      { name = "gemma4:31b", model = "gemma4:31b", upstream = "ollama" },
+      { name = "muse-glimmer:30b", model = "muse-glimmer:30b", upstream = "ollama" },
+      { name = "flint", model = "flint:latest", upstream = "ollama" },
+      # Mistral 5 Nano (NemoChonk-Nano-95B-A7B-Preview, unsloth UD-Q4_K_XL), an architect-eval
+      # candidate; only up while qwen4 is unloaded.
+      { name = "mistral-5-nano", model = "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL", upstream = "llamacpp" },
       # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
       # (provider pinning and the like), so routing changes there, not here.
       { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
