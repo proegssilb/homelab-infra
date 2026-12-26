@@ -10,8 +10,12 @@
 #          then bootc-base:<sha12> + :candidate; disk image; boot test; upgrade test from
 #          :canary; only if both pass: disk published as a generic package and the image
 #          retagged :canary. bootc-promote.yml repeats the promotion daily.
-# other -> bootc-base:branch-<sha12>; same tests (upgrading from the newest earlier disk
-#          when there's no canary); disk published if they pass; never candidate/canary.
+#          <sha12> gets a -<YYYYMMDDHHMM> suffix when this commit's disk is already published
+#          (the weekly run, when main hasn't moved): .forgejo/scripts/build_version.py. The
+#          version is the image's tag, its org.opencontainers.image.version label (what
+#          everything that needs the disk for a tag reads) and the disk package's version.
+# other -> bootc-base:branch-<sha12> (same suffix rule); same tests (upgrading from the newest
+#          earlier disk when there's no canary); disk published if they pass; never candidate/canary.
 #
 # RELEASE_BRANCH is main (one line, below and in the other workflows).
 #          Any branch push touching the image runs it: Forgejo only lists (and offers
@@ -32,6 +36,7 @@ on:
       - infra/tofu/modules/bootc_vm/files/**
       - .forgejo/workflows/bootc-base.yml
       - .forgejo/scripts/bootc_promote.py
+      - .forgejo/scripts/build_version.py
   schedule:
     - cron: "17 4 * * 1"   # weekly: pick up Fedora updates without a repo change
   workflow_dispatch:
@@ -54,11 +59,14 @@ jobs:
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           short="${GITHUB_SHA::12}"
           if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; main=1; else tag="branch-$short"; main=0; fi
+          pkg="$GITHUB_SERVER_URL/api/packages/$owner/generic/bootc-base-disk"
+          tag=$(python3 .forgejo/scripts/build_version.py "$tag" "$pkg" bootc-base.qcow2)
+          echo "version: $tag"
           {
             echo "host=$host"; echo "owner=$owner"; echo "tag=$tag"; echo "main=$main"
             echo "image=$host/$owner/bootc-base"
             echo "tester=$host/$owner/bootc-test"
-            echo "pkg=$GITHUB_SERVER_URL/api/packages/$owner/generic/bootc-base-disk"
+            echo "pkg=$pkg"
             echo "vol=bootc-${GITHUB_RUN_ID}"
           } >> "$GITHUB_OUTPUT"
 
@@ -156,8 +164,8 @@ jobs:
           set -euo pipefail
           image="${{ steps.n.outputs.image }}"
           base=""
-          if rev=$(docker buildx imagetools inspect "$image:canary" --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' 2>/dev/null) && [ -n "$rev" ]; then
-            base="${rev::12}"; echo "upgrading from :canary ($base)"
+          if v=$(docker buildx imagetools inspect "$image:canary" --format '{{ index .Image.Config.Labels "org.opencontainers.image.version" }}' 2>/dev/null) && [ -n "$v" ]; then
+            base="$v"; echo "upgrading from :canary ($base)"
           elif [ "${{ steps.n.outputs.main }}" != 1 ]; then
             base=$(curl -fsS "$GITHUB_SERVER_URL/api/v1/packages/${{ steps.n.outputs.owner }}?type=generic&q=bootc-base-disk&limit=50" \
               | python3 -c 'import json, sys

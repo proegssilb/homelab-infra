@@ -81,7 +81,8 @@ outage is an incident to fix, not to route around. CI runs on Forgejo Actions (r
 **OpenTofu** creates every VM and configures it. VMs boot the shared bootc image
 (`images/bootc-base`: the OS and the agents every VM runs); Tofu pushes each VM's config, Quadlets
 and Bitwarden secrets over SSH (`modules/bootc_vm`, `scripts/push-vm.py`). Apps run as containers
-from public images or `images/apps/`.
+from public images or `images/apps/` (all but ai-engine have a `test.sh`,
+which CI runs before it pushes the image).
 **Ansible** is left with what Tofu can't create: blade02 (the bootstrap node, needed before any
 state exists) and the hypervisors' observability. The user is leaning away from Ansible: don't add
 roles; new work goes in Tofu and the images.
@@ -298,9 +299,13 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
 - CI (`.forgejo/workflows/bootc-base.yml`, any branch push touching the image): build + push,
   qcow2 via bootc-image-builder, KVM boot test, upgrade test (from `:canary`; on branches from the
   newest earlier disk), and only then publishes the qcow2 as generic package `bootc-base-disk`
-  and (release branch only) tags `:canary`. Branches get `branch-<sha>` only. The release branch is
-  `RELEASE_BRANCH` in the workflows (`main`). Every release build retags `:canary` and restarts its
-  24 h soak, so frequent image changes on main hold `:stable` back. A broken disk must never be
+  and (release branch only) tags `:canary`. Branches get `branch-<sha>` only. A build's version
+  (image tag, version label, disk package) is its commit's first 12 characters, plus
+  `-<YYYYMMDDHHMM>` for a rebuild of a commit already published (the weekly run, when `main` hasn't
+  moved; `.forgejo/scripts/build_version.py`): published versions are never replaced. To find a
+  tag's disk, read the image's `org.opencontainers.image.version` label, never the commit.
+  The release branch is `RELEASE_BRANCH` in the workflows (`main`). Every release build retags
+  `:canary` and restarts its 24 h soak, so frequent image changes on main hold `:stable` back. A broken disk must never be
   published: if one is, delete that `bootc-base-disk` version, or the next branch run upgrades
   from it and fails.
 - CI gotchas (each cost a run): pushes use `secrets.PACKAGE_TOKEN` (owner token, package scope;

@@ -2,13 +2,14 @@
 """Which version of a disk package Tofu installs from, so no version is pinned in code.
 
 Called by Tofu as an `external` data source: reads a JSON query on stdin, prints
-{"version": "<sha12>"}. Two kinds of query:
+{"version": "<version>"}. Two kinds of query:
 
   {"registry", "repository", "tag"}   the bootc install disk (tofu/main.tf): the version the
       image tag (normally :stable) was built from. CI publishes each release build's disk as
-      generic package bootc-base-disk, version = the commit's first 12 characters
-      (.forgejo/workflows/bootc-base.yml), and labels the image with that commit
-      (org.opencontainers.image.revision). New VMs install from the disk :stable points at
+      generic package bootc-base-disk, version = the commit's first 12 characters, plus a
+      timestamp for a rebuild of the same commit (.forgejo/workflows/bootc-base.yml), and labels
+      the image with it (org.opencontainers.image.version; an image without that label counts as
+      its commit's first build). New VMs install from the disk :stable points at
       (docs/bootc-lab-design.md): a newer one would be "updated" backwards on first boot.
 
   {"registry", "owner", "package"}    the newest release version of a generic package
@@ -47,10 +48,11 @@ def tag_version(registry, repository, tag):
         # index here means it was retagged some other way.
         raise SystemExit(f"{repository}:{tag} is not a single-image manifest ({manifest.get('mediaType')})")
     config = get_json(f"{base}/v2/{repository}/blobs/{manifest['config']['digest']}", auth)
-    revision = (config.get("config", {}).get("Labels") or {}).get("org.opencontainers.image.revision", "")
-    if len(revision) < 12:
-        raise SystemExit(f"{repository}:{tag} has no org.opencontainers.image.revision label")
-    return revision[:12]
+    labels = config.get("config", {}).get("Labels") or {}
+    version = labels.get("org.opencontainers.image.version") or labels.get("org.opencontainers.image.revision", "")[:12]
+    if not version:
+        raise SystemExit(f"{repository}:{tag} has no org.opencontainers.image.version or .revision label")
+    return version
 
 
 def newest_release(registry, owner, package):
