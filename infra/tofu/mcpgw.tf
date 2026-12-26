@@ -31,8 +31,7 @@ locals {
     llm_group     = "coder-users"     # who may use the models: same people as Coder itself
     admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
     # Local upstreams on the hand-managed ollama VM, by an llm_models entry's `upstream`.
-    # Ollama serves qwen4 on both GPUs and the CPU-only embedding model; ai-engine serves
-    # qwen4-aie until it takes over.
+    # Ollama serves qwen4; ai-engine serves qwen4-aie until it takes over, and the embedding model.
     local_upstream_urls = {
       aiengine = "http://ollama.${var.domain}:11435/v1"
       ollama   = "http://ollama.${var.domain}:11434/v1"
@@ -60,10 +59,10 @@ locals {
       # The same model through ai-engine, for trying it before the cutover. It shares the GPUs
       # with Ollama, which holds them while qwen4 is loaded there.
       { name = "qwen4-aie", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine" },
-      # Embeddings (/llm/v1/embeddings). The Ollama model is a CPU-only copy of
-      # qwen3-embedding:0.6b (Modelfile: num_gpu 0, num_ctx 8192), so it never takes VRAM from,
-      # or swaps out, the chat models.
-      { name = "qwen3-embedding", model = "qwen3-embedding-cpu", upstream = "ollama" },
+      # Embeddings (/llm/v1/embeddings) from ai-engine: Ollama's qwen3-embedding:0.6b file, added to
+      # its store by hand, all in RAM with an 8192-token context (its saved placement), so it takes
+      # no VRAM from the chat models. A longer input is refused (400), where Ollama cut it.
+      { name = "qwen3-embedding", model = "local/qwen3-embedding:0.6b", upstream = "aiengine" },
       # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
       # (provider pinning and the like), so routing changes there, not here.
       { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
