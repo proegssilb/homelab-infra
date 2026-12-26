@@ -39,17 +39,18 @@ def get_json(url, headers=None):
 
 
 def tag_version(repository, tag):
-    """The disk version an image tag points at: its revision label, cut to 12 (same as
-    scripts/disk-version.py, which Tofu uses)."""
+    """The disk version an image tag points at: its version label, else its commit's
+    first 12 characters (same as scripts/disk-version.py, which Tofu uses)."""
     scope = urllib.parse.urlencode({"service": "container_registry", "scope": f"repository:{repository}:pull"})
     auth = {"Authorization": "Bearer " + get_json(f"{FORGEJO}/v2/token?{scope}")["token"]}
     manifest = get_json(f"{FORGEJO}/v2/{repository}/manifests/{tag}", {
         **auth, "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"})
     config = get_json(f"{FORGEJO}/v2/{repository}/blobs/{manifest['config']['digest']}", auth)
-    revision = (config.get("config", {}).get("Labels") or {}).get("org.opencontainers.image.revision", "")
-    if len(revision) < 12:
-        sys.exit(f"{repository}:{tag} has no org.opencontainers.image.revision label")
-    return revision[:12]
+    labels = config.get("config", {}).get("Labels") or {}
+    version = labels.get("org.opencontainers.image.version") or labels.get("org.opencontainers.image.revision", "")[:12]
+    if not version:
+        sys.exit(f"{repository}:{tag} has no org.opencontainers.image.version or .revision label")
+    return version
 
 
 def mirror(pkg, file, have):

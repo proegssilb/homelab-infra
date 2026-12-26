@@ -298,9 +298,13 @@ every directory a package leaves in `/var` gets a tmpfiles.d entry.
 - CI (`.forgejo/workflows/bootc-base.yml`, any branch push touching the image): build + push,
   qcow2 via bootc-image-builder, KVM boot test, upgrade test (from `:canary`; on branches from the
   newest earlier disk), and only then publishes the qcow2 as generic package `bootc-base-disk`
-  and (release branch only) tags `:canary`. Branches get `branch-<sha>` only. The release branch is
-  `RELEASE_BRANCH` in the workflows (`main`). Every release build retags `:canary` and restarts its
-  24 h soak, so frequent image changes on main hold `:stable` back. A broken disk must never be
+  and (release branch only) tags `:canary`. Branches get `branch-<sha>` only. A build's version
+  (image tag, version label, disk package) is its commit's first 12 characters, plus
+  `-<YYYYMMDDHHMM>` for a rebuild of a commit already published (the weekly run, when `main` hasn't
+  moved; `.forgejo/scripts/build_version.py`): published versions are never replaced. To find a
+  tag's disk, read the image's `org.opencontainers.image.version` label, never the commit.
+  The release branch is `RELEASE_BRANCH` in the workflows (`main`). Every release build retags
+  `:canary` and restarts its 24 h soak, so frequent image changes on main hold `:stable` back. A broken disk must never be
   published: if one is, delete that `bootc-base-disk` version, or the next branch run upgrades
   from it and fails.
 - CI gotchas (each cost a run): pushes use `secrets.PACKAGE_TOKEN` (owner token, package scope;
