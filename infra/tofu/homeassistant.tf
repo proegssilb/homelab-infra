@@ -20,7 +20,7 @@ locals {
     zigbee2mqtt   = "ghcr.io/koenkk/zigbee2mqtt:2.14.3"
     mosquitto     = "docker.io/library/eclipse-mosquitto:2.1.2-alpine"
     # Built by .forgejo/workflows/app-images.yml from images/apps/unbound (Debian's unbound).
-    unbound = "${local.registry}/minifig/unbound:c9cdb32b0516"
+    unbound = "${local.registry}/minifig/unbound:c9cdb32b0516@sha256:ff7bf1e0e6a56ffc027ce77c1ce9e2fae995aab540894a9795ecfa72791a225b"
   }
   ha_setup = {
     data_dir = local.ha_data_dir

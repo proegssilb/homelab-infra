@@ -7,6 +7,9 @@
 # the config its VM uses), and only then pushed: a broken one never reaches the registry.
 # Pins are bumped deliberately in tofu/; nothing tracks a moving tag.
 # Weekly rebuild picks up Debian security updates (bump the pin to take them).
+# A rebuild of a commit (weekly, dispatched or re-run) adds -<YYYYMMDDHHMM> to <sha12>: pushing
+# an existing tag makes Forgejo delete what it pointed at, digest included, and tofu/ pins
+# tag@digest.
 name: app-images
 
 on:
@@ -49,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           host="${GITHUB_SERVER_URL#https://}"; owner="${GITHUB_REPOSITORY_OWNER,,}"
-          short="${GITHUB_SHA::12}"
+          short="${GITHUB_SHA::12}"; [ "$GITHUB_EVENT_NAME/${GITHUB_RUN_ATTEMPT:-1}" = push/1 ] || short+="-$(date -u +%Y%m%d%H%M)"
           if [ "$GITHUB_REF" = "refs/heads/$RELEASE_BRANCH" ]; then tag="$short"; else tag="branch-$short"; fi
           # build <name> <output flags...>: through the `ci` builder above, whose cache makes the
           # push after the test reuse the tested layers.
