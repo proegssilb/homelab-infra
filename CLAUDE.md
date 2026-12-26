@@ -81,7 +81,8 @@ outage is an incident to fix, not to route around. CI runs on Forgejo Actions (r
 **OpenTofu** creates every VM and configures it. VMs boot the shared bootc image
 (`images/bootc-base`: the OS and the agents every VM runs); Tofu pushes each VM's config, Quadlets
 and Bitwarden secrets over SSH (`modules/bootc_vm`, `scripts/push-vm.py`). Apps run as containers
-from public images or `images/apps/`.
+from public images or `images/apps/` (all but ai-engine have a `test.sh`,
+which CI runs before it pushes the image).
 **Ansible** is left with what Tofu can't create: blade02 (the bootstrap node, needed before any
 state exists) and the hypervisors' observability. The user is leaning away from Ansible: don't add
 roles; new work goes in Tofu and the images.
