@@ -62,7 +62,7 @@ outside: the name resolves through the gateway, the Prometheus target is up, the
 ## The GPU VM (infer01)
 
 `tofu/infer01.tf`: llama.cpp's own server on both cards. The one lab VM that is Debian 13 instead of
-bootc: the driver is Debian's DKMS package, and another llama.cpp is a compile on the VM. It is also
+bootc: the driver is a DKMS package, and another llama.cpp is a compile on the VM. It is also
 the one uptime-sensitive VM, so nothing disruptive happens on a timer.
 
 - The push drops files and starts `infer01-setup.service` (`files/infer01/setup.sh`): packages, driver,
@@ -80,7 +80,9 @@ the one uptime-sensitive VM, so nothing disruptive happens on a timer.
   the build, and the old server keeps running: delete the patch if the new version has the fix.
 - **Kernel, driver, CUDA**: unattended-upgrades leaves them alone. Planned, at a quiet moment:
   `sudo apt update && sudo apt upgrade`, check that `dkms status` lists the new kernel, reboot. The
-  driver stays at the version in `files/infer01/nvidia.pref`; Volta's last driver branch is 580, and
+  driver isn't from Debian (it has no 580) but NVIDIA's packages listed in `files/infer01/driver.tsv`.
+  A new one: change that list (`Packages` in NVIDIA's `cuda/repos/debian12`) and apply, which installs
+  it and **reboots the VM**. Volta's last driver branch is 580 (support ends June 2028), and
   CUDA 13 doesn't support Volta.
 - llama-server refuses to start unless `nvidia-smi` sees every card (llama.cpp would otherwise quietly
   run on the CPU).

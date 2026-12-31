@@ -1,5 +1,5 @@
 #!/bin/bash
-# Make a plain Debian 13 VM the lab's inference VM (tofu/infer01.tf): NVIDIA driver and CUDA from
+# Make a plain Debian 13 VM the lab's inference VM (tofu/infer01.tf): NVIDIA's driver, CUDA from
 # Debian, llama.cpp at a pinned commit, the models. Run by infer01-setup.service at boot and after
 # every push; each step does nothing when it's already done. The first run compiles llama.cpp and
 # downloads the models: follow it with `journalctl -fu infer01-setup`.
@@ -11,18 +11,34 @@ export DEBIAN_FRONTEND=noninteractive
 log() { echo "setup: $*"; }
 
 # ── packages ─────────────────────────────────────────────────────────────────────────────────
+# The driver is NVIDIA's own packages, from the list driver.tsv (SHA-256, file name): Debian 13 has
+# no 580, the last branch for these cards. They're NVIDIA's builds for Debian 12, whose repository
+# apt on Debian 13 refuses (SHA-1 in its key), hence files checked by hash. In one transaction with
+# CUDA, which would otherwise pull in Debian's older driver libraries.
 packages=(
   linux-image-cloud-amd64 linux-headers-cloud-amd64
-  nvidia-kernel-dkms nvidia-smi nvidia-modprobe nvidia-persistenced
-  nvidia-cuda-toolkit nvidia-cuda-dev libcuda1 libnvidia-ptxjitcompiler1
+  nvidia-cuda-toolkit nvidia-cuda-dev
   build-essential g++-13 cmake git libssl-dev
   curl ca-certificates prometheus-node-exporter unattended-upgrades
 )
+driver=$(sed -n 's/.*nvidia-kernel-dkms_\(.*\)-1_amd64.deb$/\1/p' "$conf/driver.tsv")
 installed=$(dpkg-query -W -f='${db:Status-Status}\n' "${packages[@]}" 2>/dev/null | grep -cx installed || true)
-if [ "$installed" -ne "${#packages[@]}" ]; then
-  log "installing packages"
+if [ "$installed" -ne "${#packages[@]}" ] || ! cmp -s "$conf/driver.tsv" /var/lib/infer01-driver.tsv; then
+  log "installing packages and driver $driver"
+  debs=/var/cache/infer01-driver
+  rm -rf "$debs" && install -d "$debs"
+  while IFS=$'\t' read -r sha deb; do
+    curl -fsSL --retry 5 -o "$debs/$deb" "https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/$deb"
+    echo "$sha  $debs/$deb" | sha256sum -c --quiet -
+  done < "$conf/driver.tsv"
+  # Only for nvidia-smi: the package itself conflicts with Debian's CUDA (over OpenCL).
+  dpkg-deb --fsys-tarfile "$debs"/nvidia-driver-cuda_*.deb | tar -xO ./usr/bin/nvidia-smi > "$debs/nvidia-smi"
+  install -m 0755 "$debs/nvidia-smi" /usr/local/bin/nvidia-smi
+  rm "$debs"/nvidia-driver-cuda_*.deb
   apt-get -o DPkg::Lock::Timeout=900 update -q
-  apt-get -o DPkg::Lock::Timeout=900 install -y -q --no-install-recommends "${packages[@]}"
+  apt-get -o DPkg::Lock::Timeout=900 install -y -q --no-install-recommends "${packages[@]}" "$debs"/*.deb
+  rm -rf "$debs"
+  cp "$conf/driver.tsv" /var/lib/infer01-driver.tsv
 fi
 
 id llama >/dev/null 2>&1 || useradd --system --user-group --home-dir /srv/models/home --no-create-home \
@@ -31,19 +47,18 @@ install -d -m 0755 -o llama -g llama /srv/models/home /srv/models/gguf /srv/mode
 
 # ── driver ───────────────────────────────────────────────────────────────────────────────────
 # DKMS builds the module for the newest kernel. The disk image may have booted an older one, whose
-# headers Debian no longer has: reboot once into the newest. Never in a loop, and never later on
-# (then the running kernel has the module).
+# headers Debian no longer has: reboot once into the newest. Likewise when a new driver version was
+# just installed over the loaded one. Never in a loop.
 if [ "$GPU_COUNT" -gt 0 ]; then
-  if ! modinfo nvidia-current >/dev/null 2>&1; then
+  if ! modinfo nvidia >/dev/null 2>&1 || [ "$(cat /sys/module/nvidia/version 2>/dev/null || echo "$driver")" != "$driver" ]; then
     newest=$(linux-version list | linux-version sort | tail -1)
-    if [ "$newest" != "$(uname -r)" ] && [ ! -e /var/lib/infer01-rebooted ] \
-       && modinfo -k "$newest" nvidia-current >/dev/null 2>&1; then
-      log "rebooting from $(uname -r) into $newest, which has the NVIDIA module"
+    if [ ! -e /var/lib/infer01-rebooted ] && modinfo -k "$newest" nvidia >/dev/null 2>&1; then
+      log "rebooting from $(uname -r) into $newest with NVIDIA driver $driver"
       touch /var/lib/infer01-rebooted
       systemctl reboot
       exit 0
     fi
-    log "no NVIDIA module for the running kernel $(uname -r); see: dkms status" >&2
+    log "driver $driver isn't usable on the running kernel $(uname -r); see: dkms status" >&2
     exit 1
   fi
   rm -f /var/lib/infer01-rebooted

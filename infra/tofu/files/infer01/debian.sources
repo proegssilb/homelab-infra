@@ -1,4 +1,4 @@
-# Written by Tofu (tofu/infer01.tf): Debian 13 with non-free, for the NVIDIA driver and CUDA.
+# Written by Tofu (tofu/infer01.tf): Debian 13 with non-free, for CUDA.
 Types: deb
 URIs: mirror+file:///etc/apt/mirrors/debian.list
 Suites: trixie trixie-updates

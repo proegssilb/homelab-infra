@@ -1,8 +1,8 @@
 # infer01: the lab's inference VM, replacing the hand-made ollama VM (VM 100, ollama_firewall.tf).
 # Off until its cutover (tfvar infer01, docs/bootc-vm-operations.md "GPU VM cutover").
 #
-# Debian 13, set up like the ollama VM (its driver and CUDA versions, services straight on the OS,
-# a models disk), but from here. Not a bootc VM: the NVIDIA driver is Debian's DKMS package, and
+# Debian 13, set up like the ollama VM (Debian's CUDA, services straight on the OS, a
+# models disk), but from here. Not a bootc VM: the NVIDIA driver is a DKMS package, and
 # trying another llama.cpp is a commit here plus a compile on the VM, no image build.
 #
 #   llama-server  llama.cpp's own server on both cards, :8090, for mcpgw and Coder Agents. One
@@ -88,7 +88,7 @@ locals {
     files = [for f in concat(
       [
         { path = "/etc/apt/sources.list.d/debian.sources", content = file("${local.infer01_files}/debian.sources") },
-        { path = "/etc/apt/preferences.d/nvidia.pref", content = file("${local.infer01_files}/nvidia.pref") },
+        { path = "/etc/infer01/driver.tsv", content = file("${local.infer01_files}/driver.tsv") },
         { path = "/etc/apt/apt.conf.d/52-planned-updates", content = file("${local.infer01_files}/52-planned-updates") },
         # The bootc VMs' disk preparation: formats a data disk only when it's blank.
         { path = "/etc/homelab/prepare-disk", content = file("${path.module}/modules/bootc_vm/files/prepare-disk") },
