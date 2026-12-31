@@ -92,36 +92,17 @@ the one uptime-sensitive VM, so nothing disruptive happens on a timer.
 - The models disk (`/srv/models`) is local to the node and out of vzdump: models download again.
 - `scripts/reinstall-os.py` is for bootc VMs: its default install disk is the wrong one here.
 
-### GPU VM cutover (one-time; delete this section once the ollama VM is gone)
+### Retiring the old ollama VM (one-time; delete this section once it's gone)
 
-Only one VM can hold the cards. Everything slow (packages, compile, 37 GB of models) happens before
-they move, so the models are away from step 3 to step 5: minutes.
+infer01 took over the cards and every client on 2026-12-31. VM 100 is off, with onboot 0; the two can't
+run at once (same cards).
 
-1. **Before**: the cards' IDs, on grunt: `lspci -nnD | grep -i nvidia` (path, vendor:device) and
-   `pvesh get /nodes/grunt/hardware/pci --pci-class-blacklist ""` (iommugroup, subsystem
-   vendor/device). And room for a second VM: the old one leaves grunt about 4 GiB of RAM, too little to
-   start infer01 next to it without risking the OOM killer. It uses a fraction of its own, so shrink it:
-   `qm set 100 --memory 40960`, then `qm shutdown 100 && qm start 100` (its models are away meanwhile).
-2. **The VM without its cards**, next to the running old VM. tfvars:
-   `infer01 = { enabled = true, memory = 12288 }` (no `gpus`). `just plan` (only infer01, its DNS record
-   and its firewall should be new), then `just cluster-up`. Wait for the setup log to end in
-   "done; no cards attached".
-3. **Hand the cards over.** `qm set 100 --onboot 0`, `qm shutdown 100` (on grunt). tfvars: add `gpus`
-   from step 1, drop `memory` (back to 53248). `just plan` (the PCI mappings, infer01's hostpci and
-   memory, its push), `just cluster-up`.
-4. **Check** on infer01: `nvidia-smi` shows both cards, `curl -s localhost:8090/v1/models` lists qwen4 and
-   qwen3-embedding as loaded, and a chat request answers.
-5. **Point the clients at it**: apply the commit after infer01's ("point everything on the ollama VM at
-   infer01"): the gateway's local models, Coder Agents, the workspace template and `ai.<zone>`. In
-   Coder's UI, delete the old "Lab Ollama" provider (the push only adds). Then the Bitwarden item
-   `ai_engine/api_key` has no user left.
-6. **Retire the old VM**: copy off what's worth keeping from `/srv/ollama`, or mark its last
-   vzdump protected (la-prod's nightly job keeps two), then
-   remove `ollama_firewall.tf`, make `infer01.enabled` default to true in `variables.tf` (so
-   `just bootstrap` builds it), delete VM 100 in Proxmox and its UniFi DHCP name, delete this section.
-
-Rollback before step 6: `qm shutdown 121`, `qm set 100 --onboot 1`, start VM 100, revert step 5's commit
-and apply.
+- **Going back**: `qm shutdown 121`, `qm start 100`, revert "point everything on the ollama VM at
+  infer01" and apply.
+- **Retiring it**: copy off what's worth keeping from `/srv/ollama`, or mark its last vzdump protected
+  (la-prod's nightly job keeps two). Then remove `ollama_firewall.tf`, make `infer01.enabled` default to
+  true in `variables.tf` (so `just bootstrap` builds it), delete VM 100 in Proxmox (keep the PCI
+  mappings) and its UniFi DHCP name, and the unused Bitwarden item `ai_engine/api_key`.
 
 ## Retiring data
 

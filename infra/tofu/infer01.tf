@@ -1,5 +1,5 @@
 # infer01: the lab's inference VM, replacing the hand-made ollama VM (VM 100, ollama_firewall.tf).
-# Off until its cutover (tfvar infer01, docs/bootc-vm-operations.md "GPU VM cutover").
+# On through the tfvar infer01.enabled; day-2 in docs/bootc-vm-operations.md, "The GPU VM".
 #
 # Debian 13, set up like the ollama VM (Debian's CUDA, services straight on the OS, a
 # models disk), but from here. Not a bootc VM: the NVIDIA driver is a DKMS package, and

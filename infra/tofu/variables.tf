@@ -167,8 +167,8 @@ variable "coder_llm_client_secret" {
 
 variable "infer01" {
   description = <<-EOT
-    The GPU VM (tofu/infer01.tf), replacing the hand-made ollama VM. Off until its cutover
-    (docs/bootc-vm-operations.md, "GPU VM cutover"):
+    The GPU VM (tofu/infer01.tf), replacing the hand-made ollama VM. See
+    docs/bootc-vm-operations.md, "The GPU VM":
       enabled           create it (and its DNS record and firewall)
       node              the node with the cards (the VM is pinned there: no HA, no migration)
       gpus              the cards to pass through: names of cluster PCI mappings, one per card,
@@ -177,8 +177,7 @@ variable "infer01" {
       os_datastore      the OS and EFI disks (default: var.datastore); must be reachable from node
       models_datastore  the models disk (default local-lvm: on the node, fastest model loads)
       models_size       GiB
-      memory            MiB (default 53248, the ollama VM's; the node has 64 GiB, so while the old
-                        VM still runs, the cutover's copy step gives this one a few GiB)
+      memory            MiB
   EOT
   type = object({
     enabled          = optional(bool, false)
