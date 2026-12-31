@@ -402,7 +402,7 @@ locals {
 # ── Coding agents: Pi and Kilo Code on the lab's local models ──────────────────
 #
 # One model, qwen4 (Qwen4-35B-A3B on both GPUs), for every agent; qwen4-fast is
-# the same model with thinking off, for titles and summaries (Ollama's second
+# the same model with thinking off, for titles and summaries (the server's second
 # slot). Pi is the terminal agent and what issue-queue drives; Kilo Code (a fork
 # of OpenCode) is the editor extension. Same models, two config formats:
 #
@@ -412,8 +412,8 @@ locals {
 #   every start) and the template's keys merged into ~/.pi/agent/settings.json,
 #   which Pi writes too (pi_settings.py keeps the user's own keys and packages).
 #
-# limit.context / contextWindow is Ollama's real window (OLLAMA_CONTEXT_LENGTH on
-# the ollama VM). Both agents fit each request's max_tokens into what they think
+# limit.context / contextWindow is a slot's real window on infer01 (its
+# ctx-size over its slots). Both agents fit each request's max_tokens into what they think
 # is left of it, counting reasoning Qwen's template drops, so near a full window
 # a turn ends cut off mid-thought with no answer. Kilo just errors out; Pi gets
 # two extensions: pi_lab_output_cap.ts (a fixed cap for the lab's models instead
@@ -457,7 +457,7 @@ locals {
   # Pi. The provider is plain OpenAI chat completions with the compat flags set
   # by hand (Pi guesses them from the URL, and a localhost URL looks like
   # OpenAI's own API): reasoning_effort for thinking, no `store`, no developer
-  # role. qwen4's thinking levels are Ollama's; "off" must be mapped to "none",
+  # role. "off" must be mapped to "none",
   # or Pi sends nothing and the model thinks at its default (high).
   # maxTokens is the fixed cap pi_lab_output_cap.ts sends: 64k for qwen4 (~14
   # min at qwen4's speed, so a runaway reply ends well before the 1 h gateway
@@ -484,8 +484,6 @@ locals {
         models = [
           { id = "qwen4", name = "Qwen4 35B-A3B", reasoning = true, thinkingLevelMap = local.pi_thinking, contextWindow = local.lab_context, maxTokens = 65536 },
           { id = "qwen4-fast", name = "Qwen4 35B-A3B (no thinking)", reasoning = false, contextWindow = local.lab_context, maxTokens = local.lab_output },
-          # qwen4 through ai-engine instead of Ollama (mcpgw.tf), for trying ai-engine.
-          { id = "qwen4-aie", name = "Qwen4 35B-A3B (ai-engine)", reasoning = true, thinkingLevelMap = local.pi_thinking, contextWindow = local.lab_context, maxTokens = 65536 },
           merge(local.pi_cloud_model, { id = "glm-fat", name = "GLM 5.3 (OpenRouter)" }),
           merge(local.pi_cloud_model, { id = "kimi-k3", name = "Kimi K3.1 Pro (OpenRouter)", contextWindow = 409600 }),
           merge(local.pi_cloud_model, { id = "deepseek-v4.1-flash", name = "DeepSeek V4.1 Flash (OpenRouter)" }),
@@ -495,7 +493,7 @@ locals {
   })
   # Merged into ~/.pi/agent/settings.json by pi_settings.py (null removes a key).
   # httpIdleTimeoutMs: Pi's default (5 min) is shorter than a request can wait
-  # for Ollama's slot plus prefill; the gateway chain allows 1 h.
+  # for a slot plus prefill; the gateway chain allows 1 h.
   pi_settings = jsonencode({
     defaultProvider      = "lab"
     defaultModel         = "qwen4"

@@ -124,7 +124,7 @@ def ensure_agents(token: str) -> None:
     for p in CFG.get("agents", {}).get("providers", []):
         status, have = api("GET", f"/api/v2/ai/providers/{p['name']}", token=token)
         if status == 404:
-            # Ollama ignores the key; Coder's OpenAI client wants one. Not a secret.
+            # The lab's server ignores the key; Coder's OpenAI client wants one. Not a secret.
             status, have = api("POST", "/api/v2/ai/providers", {
                 "type": p["type"], "name": p["name"], "display_name": p["display_name"],
                 "enabled": True, "base_url": p["base_url"], "api_keys": [p["api_key"]]}, token)

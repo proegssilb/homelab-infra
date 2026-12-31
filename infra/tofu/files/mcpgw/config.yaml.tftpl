@@ -111,8 +111,8 @@ mcp:
 # (OpenAI chat completions and embeddings, Anthropic messages). The caller presents its
 # user's Authentik token from app ${llm_client_id}: Coder holds it per user (external auth)
 # and the workspace's llm-auth-proxy adds it. Only members of ${llm_group} get through.
-# Only the models listed here are served. The local upstreams are on the ollama VM, whose Proxmox firewall
-# only lets mcpgw in (tofu/ollama_firewall.tf); the cloud comparison models go
+# Only the models listed here are served. The local ones are on infer01, whose VM firewall
+# only lets mcpgw and Coder in (tofu/infer01.tf); the cloud comparison models go
 # to OpenRouter with the lab's key.
 llm:
   gateways: [mcp]
@@ -138,7 +138,7 @@ llm:
 %{ endif ~}
       apiKey: $${OPENROUTER_API_KEY}
 %{ else ~}
-    # ai-engine speaks Ollama's and OpenAI's APIs, so the same provider serves both.
+    # Any OpenAI-compatible server at baseUrl (llama-server here), without a key.
     provider: ollama
     params:
       model: ${m.model}

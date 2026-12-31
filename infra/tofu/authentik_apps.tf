@@ -473,13 +473,13 @@ resource "authentik_policy_binding" "coder_llm_users" {
   order  = 0
 }
 
-# ── ai-engine (forward auth) ───────────────────────────────────────────────────
+# ── Local AI (forward auth) ────────────────────────────────────────────────────
 
-# ai-engine's web UI and management port (ai.<zone>) have no login of their own: proxy01 asks
+# llama-server's web UI on infer01 (ai.<zone>) has no login of its own: proxy01 asks
 # Authentik's embedded outpost about every request (`authentik_forward_auth` on the vhost,
 # files/proxy/vhost.conf.tftpl). forward_single: the outpost knows the app by external_host.
 resource "authentik_provider_proxy" "ai_engine" {
-  name               = "ai-engine"
+  name               = "local-ai"
   mode               = "forward_single"
   external_host      = "https://ai.${var.zone}"
   authorization_flow = data.authentik_flow.default_authorization.id
@@ -490,13 +490,13 @@ resource "authentik_provider_proxy" "ai_engine" {
 }
 
 resource "authentik_application" "ai_engine" {
-  name              = "ai-engine"
-  slug              = "ai-engine"
+  name              = "Local AI"
+  slug              = "local-ai"
   protocol_provider = authentik_provider_proxy.ai_engine.id
-  meta_launch_url   = "https://ai.${var.zone}/ui/"
+  meta_launch_url   = "https://ai.${var.zone}/"
 }
 
-# Only homelab-admins: the UI pulls, deletes and places models. Same shape as coder-users: the
+# Only homelab-admins: the UI loads and unloads models. Same shape as coder-users: the
 # group is made by hand, checked by name at login, and nobody gets in until it exists.
 resource "authentik_policy_expression" "homelab_admins" {
   name       = "homelab-admins only"

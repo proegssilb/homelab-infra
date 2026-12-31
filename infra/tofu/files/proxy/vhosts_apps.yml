@@ -278,31 +278,21 @@ _nginx_vhosts_apps:
     # Logged-out visitors get a redirect or 404 off /ui; only 5xx/no answer is down.
     probe_module: http_reachable
 
-  # ai-engine's web UI and model management (machine view, placement, pulls) on the
-  # hand-managed ollama VM's management port; inference stays on :11435 for mcpgw only.
-  # ai-engine has no login of its own, so Authentik's forward auth stands in front
+  # llama-server's web UI on infer01 (chat, and which models are loaded). It has no login of
+  # its own, so Authentik's forward auth stands in front
   # (homelab-admins only, authentik_apps.tf). Default-denied to workspaces.
   - name: ai
     # In the lab zone: dns01 gets its record from this list (dns01.tf), no UniFi alias.
     server_name: "ai.{{ lab_dns_zone }}"
     homepage:
-      name: ai-engine
-      description: Inference engine, model placement
+      name: Local AI
+      description: llama.cpp chat, models on infer01
       icon: mdi-chip
-      href_path: /ui/
     ssl_cert: "/etc/letsencrypt/live/{{ homelab_domain }}/fullchain.pem"
     ssl_key:  "/etc/letsencrypt/live/{{ homelab_domain }}/privkey.pem"
     upstream_protocol: http
     upstream_servers:
-      - "ollama.{{ homelab_domain }}:11436"
+      - "infer01.{{ lab_dns_zone }}:8090"
     authentik_forward_auth: true
-    # proxy01 sends ai-engine's API key (needed for pulls, deletes and placement changes), so
-    # the UI never asks for it; the same key the ai-engine daemon reads (AIE_API_KEY).
-    upstream_bearer_secret: ai_engine/api_key
-    # The UI lives under /ui/; / on the management port is only "ai-engine is running".
-    extra_location_blocks: |
-      location = / {
-        return 302 /ui/;
-      }
     # Logged out, everything redirects to the Authentik login; only 5xx/no answer is down.
     probe_module: http_reachable

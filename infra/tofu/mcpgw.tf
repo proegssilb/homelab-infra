@@ -3,8 +3,8 @@
 # upstream MCP servers. It also serves the lab's local models to Coder workspaces at
 # mcp.<domain>/llm/v1: callers present their user's Authentik token (app coder-llm, which Coder
 # holds per user and each workspace's llm-auth-proxy adds), limited to llm_group. Upstreams:
-# ai-engine and Ollama on the hand-managed ollama VM, whose Proxmox firewall admits only this VM
-# (tofu/ollama_firewall.tf), and OpenRouter for the cloud models the local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
+# llama-server on infer01 (infer01.tf), whose VM firewall admits only this VM and Coder,
+# and OpenRouter for the cloud models the local lineup is compared against (the lab's key: Bitwarden agentgateway_app/openrouter_api_key).
 # Hybrid storage: the rendered config is the read-only baseline; servers and policies added in the UI
 # (prototypes; promote what sticks to local.mcpgw_config) live in SQLite on the data disk.
 # Every request's full LLM prompt and completion, and each MCP tool call's arguments, go to a
@@ -30,15 +30,9 @@ locals {
     llm_client_id = "coder-llm"       # /llm callers' tokens (Coder's external auth)
     llm_group     = "coder-users"     # who may use the models: same people as Coder itself
     admin_group   = "homelab-admins"  # allowed into the UI, and allowed every MCP tool
-    # Local upstreams on the hand-managed ollama VM, by an llm_models entry's `upstream`.
-    # Ollama serves qwen4; ai-engine serves qwen4-aie until it takes over, and the embedding model.
+    # The local upstream, by an llm_models entry's `upstream`: infer01's llama-server (infer01.tf).
     local_upstream_urls = {
-      aiengine = "http://ollama.${var.domain}:11435/v1"
-      ollama   = "http://ollama.${var.domain}:11434/v1"
-      # A plain llama-server (llama.cpp master) for eval candidates Ollama and ai-engine can't
-      # load yet, run by hand from /srv/ollama/architect-eval on the VM. It needs both GPUs, so
-      # it takes turns with Ollama's qwen4: only one of them is loaded at a time.
-      llamacpp = "http://ollama.${var.domain}:8090/v1"
+      llamacpp = "http://infer01.${var.zone}:${local.infer01_port}/v1"
     }
 
     # Upstream MCP servers, file-defined (the IaC half; the UI can add more on top). Each entry:
@@ -53,27 +47,16 @@ locals {
     # overrides: request-body fields the gateway sets when the client didn't / always
     # (agentgateway's llm.models[].defaults and .overrides).
     llm_models = [
-      # Qwen4-35B-A3B (MoE), the lab's coding model, from Ollama until ai-engine's cutover (user, 2026-12-19).
-      # Ollama keeps it on both GPUs, preloaded, two slots (hand-managed on the ollama VM). Thinking
-      # defaults to "high" (levels low..max via reasoning_effort).
-      { name = "qwen4", model = "qwen4:35b-a3b", upstream = "ollama" },
+      # Qwen4-35B-A3B (MoE), the lab's coding model: on both GPUs, always loaded, two slots
+      # (local.infer01_models). Thinking levels via reasoning_effort.
+      { name = "qwen4", model = "qwen4", upstream = "llamacpp" },
       # Same model, thinking off: editors' utility calls (titles, commit messages, summaries).
-      # Ollama's second slot takes them, so they don't wait behind an agent turn.
-      { name = "qwen4-fast", model = "qwen4:35b-a3b", upstream = "ollama", overrides = { reasoning_effort = "none" } },
-      # The same model through ai-engine, for trying it before the cutover. It shares the GPUs
-      # with Ollama, which holds them while qwen4 is loaded there.
-      { name = "qwen4-aie", model = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", upstream = "aiengine" },
-      # Embeddings (/llm/v1/embeddings) from ai-engine: Ollama's qwen3-embedding:0.6b file, added to
-      # its store by hand, all in RAM with an 8192-token context (its saved placement), so it takes
-      # no VRAM from the chat models. A longer input is refused (400), where Ollama cut it.
-      { name = "qwen3-embedding", model = "local/qwen3-embedding:0.6b", upstream = "aiengine" },
-      # Temp hack: the architect eval's other graders, on Ollama (dropped in d9ab57b, not restored by #22).
-      { name = "gemma4:31b", model = "gemma4:31b", upstream = "ollama" },
-      { name = "muse-glimmer:30b", model = "muse-glimmer:30b", upstream = "ollama" },
-      { name = "flint", model = "flint:latest", upstream = "ollama" },
-      # Mistral 5 Nano (NemoChonk-Nano-95B-A7B-Preview, unsloth UD-Q4_K_XL), an architect-eval
-      # candidate; only up while qwen4 is unloaded.
-      { name = "mistral-5-nano", model = "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL", upstream = "llamacpp" },
+      # The second slot takes them, so they don't wait behind an agent turn.
+      { name = "qwen4-fast", model = "qwen4", upstream = "llamacpp", overrides = { reasoning_effort = "none" } },
+      # The old name for qwen4 (it ran on ai-engine): existing workspaces and sessions still ask for it.
+      { name = "qwen4-aie", model = "qwen4", upstream = "llamacpp" },
+      # Embeddings (/llm/v1/embeddings), on the CPU; 8192 tokens of input at most.
+      { name = "qwen3-embedding", model = "qwen3-embedding", upstream = "llamacpp" },
       # Cloud comparison models. "@preset/..." is an OpenRouter preset in the account
       # (provider pinning and the like), so routing changes there, not here.
       { name = "glm-fat", model = "z-ai/glm-5.3@preset/glm-fat", upstream = "openrouter" },
@@ -170,7 +153,7 @@ module "mcpgw" {
 
 # In: the MCP and UI ports from proxy01 only, agentgateway's metrics from obs01 (plus admin SSH and
 # the node_exporter scrape, from the module).
-# Out: open (Authentik and Coder through proxy01, the ollama VM, image pulls).
+# Out: open (Authentik and Coder through proxy01, infer01, image pulls).
 module "mcpgw_firewall" {
   source = "./modules/vm_firewall"
 
