@@ -8,6 +8,7 @@ after Forgejo starts (tofu/forgejo.tf). Idempotent, like the Ansible role it rep
    (/run/homelab-forgejo/runner_secret), so a runner holding the same secret connects with no
    one-time token. Same secret -> same runner. --keep-labels: without it, register blanks the
    runner's labels until it restarts (it declares them only then), and no job matches it.
+   --scope: only repos of CFG["runner_owner"] may use it.
 Secrets reach the CLI on stdin or in its argv inside the container only (the role did the
 same for add-oauth), are deleted here, and are never printed.
 """
@@ -37,6 +38,16 @@ def runner_labels():
     if r.returncode:
         sys.exit(f"reading the runner's labels failed (rc {r.returncode}): {r.stderr.strip()[:200]}")
     return {label for row in r.stdout.splitlines() for label in json.loads(row or "[]") or [] if label}
+
+
+def user_exists(name):
+    r = subprocess.run(["podman", "exec", "-i", "forgejo-db", "psql", "-U", "forgejo", "-d", "forgejo",
+                        "-At", "-v", "ON_ERROR_STOP=1", "-v", f"name={name}"],
+                       input="SELECT count(*) FROM \"user\" WHERE lower_name = lower(:'name');",
+                       text=True, capture_output=True)
+    if r.returncode:
+        sys.exit(f"looking up the user {name} failed (rc {r.returncode}): {r.stderr.strip()[:200]}")
+    return r.stdout.strip() != "0"
 
 
 def secret(name):
@@ -76,8 +87,14 @@ def main() -> int:
     # --secret-stdin takes no value since Forgejo 17 (it was a string flag before): with a "-"
     # after it, --keep-labels was silently ignored and the runner lost its labels.
     before = runner_labels()
+    # Only the owner's repos may use the runner. On an empty Forgejo the owner has no account yet
+    # and --scope would fail the push: register for everyone then; the next push narrows it.
+    scope = ["--scope", CFG["runner_owner"]] if user_exists(CFG["runner_owner"]) else []
+    if not scope:
+        print(f"warning: no user {CFG['runner_owner']} yet, so any repo can use runner "
+              f"{CFG['runner_name']}: push again after their first login")
     reg = forgejo("forgejo-cli", "actions", "register", "--name", CFG["runner_name"],
-                  "--secret-stdin", "--keep-labels", stdin=runner)
+                  "--secret-stdin", "--keep-labels", *scope, stdin=runner)
     if reg.returncode:
         sys.exit(f"runner registration failed (rc {reg.returncode})")
     if before and not runner_labels():

@@ -521,3 +521,37 @@ resource "authentik_outpost_provider_attachment" "ai_engine" {
   outpost           = data.authentik_outpost.embedded.id
   protocol_provider = authentik_provider_proxy.ai_engine.id
 }
+
+# ── Who may open what ──────────────────────────────────────────────────────────
+
+# Authentik lets every account into an app with no policy, so every app needs one: here, or its
+# own binding above (Coder, Coder lab models, Local AI). One opt-in group per app, plus
+# homelab-admins where it's listed. Same shape as coder-users: groups are made by hand and
+# checked by name at login, so a group that doesn't exist yet lets nobody in.
+locals {
+  app_access = {
+    actual        = { app = authentik_application.budget.uuid, groups = ["actual-users", "homelab-admins"] }
+    mealie        = { app = authentik_application.mealie.uuid, groups = ["mealie-users", "homelab-admins"] }
+    freshrss      = { app = authentik_application.freshrss.uuid, groups = ["freshrss-users", "homelab-admins"] }
+    forgejo       = { app = authentik_application.forgejo.uuid, groups = ["forgejo-users", "homelab-admins"] }
+    immich        = { app = authentik_application.immich.uuid, groups = ["immich-users", "homelab-admins"] }
+    nextcloud     = { app = authentik_application.nextcloud.uuid, groups = ["nextcloud-users", "homelab-admins"] }
+    anamnesis     = { app = authentik_application.anamnesis.uuid, groups = ["anamnesis-users", "homelab-admins"] }
+    homeassistant = { app = authentik_application.homeassistant.uuid, groups = ["homeassistant-users", "homelab-admins"] }
+    mcp           = { app = authentik_application.agentgateway_mcp.uuid, groups = ["mcp-users", "homelab-admins"] }
+    mcp_ui        = { app = authentik_application.agentgateway_ui.uuid, groups = ["homelab-admins"] }
+  }
+}
+
+resource "authentik_policy_expression" "app_access" {
+  for_each   = local.app_access
+  name       = "app access: ${each.key}"
+  expression = "return ${join(" or ", [for g in each.value.groups : "ak_is_group_member(request.user, name=\"${g}\")"])}"
+}
+
+resource "authentik_policy_binding" "app_access" {
+  for_each = local.app_access
+  target   = each.value.app
+  policy   = authentik_policy_expression.app_access[each.key].id
+  order    = 0
+}

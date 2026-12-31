@@ -58,6 +58,9 @@ module "forgejo" {
         oidc_discovery_url = "https://auth.${var.domain}/application/o/forgejo/.well-known/openid-configuration"
         scopes             = "profile email"
         runner_name        = "runner01"
+        # Whose repos the runner takes jobs from. A job is root on runner01, and anyone who can
+        # log in can put a workflow in a repo of their own, where no approval is needed.
+        runner_owner = "minifig"
       })
     },
     { path = "/etc/forgejo/forgejo-setup.py", content = file("${local.forgejo_files}/forgejo-setup.py"), mode = "0755" },
