@@ -1,63 +1,119 @@
-# infer01: the lab's GPU VM, replacing the hand-made ollama VM (VM 100, ollama_firewall.tf). Off
-# until its cutover (tfvar infer01, docs/bootc-vm-operations.md "GPU VM cutover").
+# infer01: the lab's inference VM, replacing the hand-made ollama VM (VM 100, ollama_firewall.tf).
+# Off until its cutover (tfvar infer01, docs/bootc-vm-operations.md "GPU VM cutover").
 #
-#   ai-engine  (github proegssilb/ai-engine; images/apps/ai-engine) on both cards: inference on
-#              :11435 for mcpgw, web UI and model management on :11436 for proxy01 (ai.<domain>)
-#   Ollama     CPU only, :11434 for mcpgw: the embedding models until ai-engine serves them
+# Debian 13, set up like the ollama VM (its driver and CUDA versions, services straight on the OS,
+# a models disk), but from here. Not a bootc VM: the NVIDIA driver is Debian's DKMS package, and
+# trying another llama.cpp is a commit here plus a compile on the VM, no image build.
 #
-# Uptime first. The OS is images/bootc-gpu (bootc-base plus the pinned NVIDIA driver), tracked
-# at bootc-gpu:pinned, a tag only a deliberate step moves; nightly runs only stage what's new
-# (update_reboot = false), and a planned reboot applies it, with greenboot's rollback behind it
-# (files/infer01/50-infer01.sh: every card seen, ai-engine answering). A push restarts ai-engine
-# and Ollama only when their unit or settings changed (files/infer01/restart-if-changed).
+#   llama-server  llama.cpp's own server on both cards, :8090, for mcpgw and Coder Agents. One
+#                 port for every model in local.infer01_models; a request's `model` picks it.
 #
-# Pinned to the node with the cards: PCI passthrough rules out migration, so no HA. The models
-# disk is the VM's own scsi2, local to the node for fast model loads (models only:
-# re-downloadable, so out of vzdump and no backup pool). No chat UI here: Open WebUI was dropped
-# (too heavy); what fills the local stack's chat slot is undecided.
+# The push only drops files and starts infer01-setup.service (files/infer01/setup.sh): packages,
+# driver, compiling llama.cpp, downloading the models, then llama-server. That takes the better part
+# of an hour on a new VM, so an apply (and `just bootstrap`) doesn't wait for it:
+#   ssh admin@infer01.<zone> journalctl -fu infer01-setup
+#
+# Uptime first: kernel, driver and CUDA updates and reboots are planned (files/infer01/
+# 52-planned-updates), and llama-server restarts only when its build, unit or presets changed.
+#
+# Pinned to the node with the cards: PCI passthrough rules out migration, so no HA. The models disk
+# is local to the node for fast loads, and out of vzdump and the backup pools: models download again.
 
 locals {
   infer01_enabled = var.infer01.enabled
   infer01_vmid    = 121
-  infer01_data    = "/var/lib/aie"
+  infer01_ip      = cidrhost(var.network.subnet, local.infer01_vmid)
   infer01_files   = "${path.module}/files/infer01"
-  infer01_images = {
-    # Built by .forgejo/workflows/ai-engine.yml from images/apps/ai-engine (pinned ai-engine
-    # commit, CUDA 12.4, sm_70). Null until the first release build: set the <sha12> it pushed.
-    ai_engine = null
-    ollama    = "docker.io/ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd"
-  }
-  infer01_has_gpus = length(var.infer01.gpus) > 0
-  gpu_image        = "${local.registry}/minifig/bootc-gpu"
-  # The coding model's window (what Ollama, then ai-engine on the old VM, served qwen4 at).
-  infer01_n_ctx = 262144
-}
+  infer01_port    = 8090
 
-# The disk the VM is installed from: the bootc-gpu build :pinned points at (CI publishes each
-# release build's disk as bootc-gpu-disk), so the VM boots its driver from the start.
-data "external" "gpu_disk" {
-  count   = local.infer01_enabled && var.gpu_disk_version == null ? 1 : 0
-  program = ["python3", "${path.module}/../scripts/disk-version.py"]
-  query = {
-    registry   = local.registry
-    repository = "minifig/bootc-gpu"
-    tag        = "pinned"
-  }
-}
+  # llama.cpp v1.3.0, plus files/infer01/patches: the fix for slow prompt processing on Volta with
+  # models like Qwen4 (ggml-org/llama.cpp#32810, not merged as of 2026-12-31). A version that has it
+  # makes the patch fail to apply: delete the patch then.
+  infer01_llama_commit = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
 
-resource "proxmox_download_file" "bootc_gpu" {
-  count        = local.infer01_enabled ? 1 : 0
-  content_type = "import"
-  datastore_id = "cephfs"
-  node_name    = var.proxmox_node
-  url = coalesce(var.gpu_disk_url,
-  "https://${local.registry}/api/packages/minifig/generic/bootc-gpu-disk/${coalesce(var.gpu_disk_version, one(data.external.gpu_disk[*].result.version))}/bootc-gpu.qcow2")
-  file_name = "bootc-gpu-${coalesce(var.gpu_disk_version, one(data.external.gpu_disk[*].result.version))}.qcow2"
-  overwrite = false
-
-  lifecycle {
-    ignore_changes = [url]
+  # The section name is what clients ask for. files: fixed revisions, the first is the one to load.
+  # options: llama-server's long options, without the dashes.
+  infer01_models = {
+    # The lab's coding model, the same files the ollama VM serves. Two 256k slots, so qwen4-fast
+    # (mcpgw.tf) doesn't wait behind an agent turn. The penalty and the thinking
+    # cap keep it from going round in circles (user, 2026-12-25).
+    qwen4 = {
+      files = [for f in [
+        { name = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", sha256 = "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8" },
+        { name = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4" },
+        ] : {
+        url    = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/d49b0dd682459a960efb39c685a03179c0d7d146/${f.name}"
+        path   = "qwen4/${basename(f.name)}"
+        sha256 = f.sha256
+      }]
+      options = {
+        load-on-startup  = "true"
+        ctx-size         = 2 * 262144
+        parallel         = 2
+        kv-unified       = "false"
+        cache-type-k     = "q8_0"
+        cache-type-v     = "q8_0"
+        presence-penalty = "1.25"
+        reasoning-budget = 8192
+      }
+    }
+    # On the CPU, as on the ollama VM: no VRAM taken from the chat models. The same file too, so
+    # existing embeddings stay comparable. An input must fit one batch, hence ubatch = context.
+    qwen3-embedding = {
+      files = [{
+        url    = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        path   = "qwen3-embedding/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+      }]
+      options = {
+        load-on-startup = "true"
+        embeddings      = "true"
+        pooling         = "last"
+        device          = "none"
+        ctx-size        = 8192
+        batch-size      = 8192
+        ubatch-size     = 8192
+        parallel        = 1
+      }
+    }
   }
+
+  infer01_push = jsonencode({
+    host         = local.infer01_ip
+    vmid         = local.infer01_vmid
+    user         = "admin"
+    wait_seconds = 900
+    # Debian's guest agent isn't confined, so it reads the key where sshd keeps it.
+    host_key_file = "/etc/ssh/ssh_host_ed25519_key.pub"
+    files = [for f in concat(
+      [
+        { path = "/etc/apt/sources.list.d/debian.sources", content = file("${local.infer01_files}/debian.sources") },
+        { path = "/etc/apt/preferences.d/nvidia.pref", content = file("${local.infer01_files}/nvidia.pref") },
+        { path = "/etc/apt/apt.conf.d/52-planned-updates", content = file("${local.infer01_files}/52-planned-updates") },
+        # The bootc VMs' disk preparation: formats a data disk only when it's blank.
+        { path = "/etc/homelab/prepare-disk", content = file("${path.module}/modules/bootc_vm/files/prepare-disk") },
+        { path = "/etc/systemd/system/homelab-prepare-disk@.service", content = file("${path.module}/modules/bootc_vm/files/homelab-prepare-disk@.service") },
+        { path = "/etc/systemd/system/srv-models.mount", content = file("${local.infer01_files}/srv-models.mount") },
+        { path = "/etc/systemd/system/infer01-setup.service", content = file("${local.infer01_files}/infer01-setup.service") },
+        { path = "/etc/systemd/system/llama-server.service", content = templatefile("${local.infer01_files}/llama-server.service.tftpl", { gpu_count = length(var.infer01.gpus), port = local.infer01_port }) },
+        { path = "/etc/infer01/setup.env", content = "LLAMA_COMMIT=${local.infer01_llama_commit}\nGPU_COUNT=${length(var.infer01.gpus)}\n" },
+        { path = "/etc/infer01/models.ini", content = templatefile("${local.infer01_files}/models.ini.tftpl", { models = local.infer01_models }) },
+        { path = "/etc/infer01/models.tsv", content = join("", [for f in flatten(values(local.infer01_models)[*].files) : "${f.sha256}\t${f.url}\t${f.path}\n"]) },
+        { path = "/etc/infer01/setup.sh", content = file("${local.infer01_files}/setup.sh"), mode = "0755" },
+        { path = "/etc/infer01/build-llama.sh", content = file("${local.infer01_files}/build-llama.sh"), mode = "0755" },
+        { path = "/etc/infer01/check-gpus", content = file("${local.infer01_files}/check-gpus"), mode = "0755" },
+      ],
+      [for p in fileset("${local.infer01_files}/patches", "*.patch") : { path = "/etc/infer01/patches/${p}", content = file("${local.infer01_files}/patches/${p}") }],
+    ) : { path = f.path, mode = try(f.mode, "0644"), content_b64 = base64encode(f.content) }]
+    run = [
+      # Patches removed here must go there too.
+      "cd /etc/infer01/patches && for p in *.patch; do case ' ${join(" ", fileset("${local.infer01_files}/patches", "*.patch"))} ' in *\" $p \"*) ;; *) rm -f \"$p\" ;; esac; done",
+      "systemctl daemon-reload",
+      "systemctl enable --now srv-models.mount",
+      "systemctl enable infer01-setup.service",
+      "systemctl restart --no-block infer01-setup.service",
+    ]
+  })
 }
 
 # The cards, as cluster PCI resource mappings (one per card; IDs from the tfvar, read on the node).
@@ -75,111 +131,154 @@ resource "proxmox_hardware_mapping_pci" "infer01" {
   }]
 }
 
-module "infer01" {
-  source   = "./modules/bootc_vm"
-  for_each = local.infer01_enabled ? { infer01 = local.infer01_vmid } : {}
-
-  name      = each.key
-  vmid      = each.value
-  cores     = 8
-  memory    = var.infer01.memory
-  disk_size = 30
-  tags      = ["gpu"]
-
-  # bootc-gpu, at a tag only a deliberate step moves; staged updates, planned reboots.
-  image         = local.gpu_image
-  channel       = "pinned"
-  update_reboot = false
-
-  machine      = "q35"
-  bios         = "ovmf"
-  pci_mappings = [for k in sort(keys(proxmox_hardware_mapping_pci.infer01)) : { mapping = k }]
-  firewall     = true
-
-  data_disks = [
-    # Models (ai-engine's store, Ollama's) and ai-engine's state; models re-download, so no vzdump.
-    # Owned by ai-engine's container user (61435, pinned in both images); Ollama runs as root.
-    { size = var.infer01.models_size, datastore = var.infer01.models_datastore, mount = local.infer01_data, backup = false, chown = "61435:61435" },
-  ]
-
-  node_name       = var.infer01.node
-  datastore       = coalesce(var.infer01.os_datastore, var.datastore)
-  install_disk_id = proxmox_download_file.bootc_gpu[0].id
-  network         = local.common.network
-  admin_ssh_key   = local.common.admin_ssh_key
-  loki_url        = local.common.loki_url
-  registry_mirror = local.common.registry_mirror
-
-  files = concat(
-    [
-      { path = "/etc/ai-engine/config.toml", content = templatefile("${local.infer01_files}/config.toml.tftpl", { data_dir = local.infer01_data, n_ctx = local.infer01_n_ctx }) },
-      # 0 while the cards aren't attached (cutover): the greenboot check has nothing to check.
-      { path = "/etc/ai-engine/gpu-count", content = "${length(var.infer01.gpus)}\n" },
-      { path = "/etc/homelab/restart-if-changed", content = file("${local.infer01_files}/restart-if-changed"), mode = "0755" },
-      { path = "/etc/greenboot/check/required.d/50-infer01.sh", content = file("${local.infer01_files}/50-infer01.sh"), mode = "0755" },
-      {
-        path    = "/etc/containers/systemd/ollama.container"
-        content = templatefile("${local.infer01_files}/ollama.container.tftpl", { image = local.infer01_images.ollama, data_dir = local.infer01_data })
-      },
-    ],
-    # ai-engine only with the cards: without them it can't start.
-    local.infer01_has_gpus ? [{
-      path    = "/etc/containers/systemd/ai-engine.container"
-      content = templatefile("${local.infer01_files}/ai-engine.container.tftpl", { image = coalesce(local.infer01_images.ai_engine, "unset"), data_dir = local.infer01_data })
-    }] : [],
-  )
-
-  run = [
-    "install -d -m 0755 -o 61435 -g 61435 ${local.infer01_data}/home ${local.infer01_data}/store ${local.infer01_data}/ollama",
-    # A card set that changes (or goes away) leaves no stale ai-engine unit behind.
-    local.infer01_has_gpus ? "true" : "rm -f /etc/containers/systemd/ai-engine.container",
-    "systemctl daemon-reload",
-  ]
-
-  secrets = [
-    # Pulls, deletes and placement changes need it (the web UI asks for it). Rotating it:
-    # -replace the push, then restart ai-engine at a quiet moment (the push doesn't, see above).
-    { item = "ai_engine/api_key", command = "tr -d '[:space:]' | podman secret create --replace ai-engine-api-key - >/dev/null" },
-  ]
-
-  run_after_secrets = concat(
-    ["/etc/homelab/restart-if-changed ollama.service /etc/containers/systemd/ollama.container"],
-    local.infer01_has_gpus ? [
-      "/etc/homelab/restart-if-changed ai-engine.service /etc/containers/systemd/ai-engine.container /etc/ai-engine/config.toml",
-      # A cold start loads the coding model (minutes); the API answers before that.
-      "for i in $(seq 300); do curl -sf -o /dev/null --max-time 5 http://127.0.0.1:11435/api/version && break; sleep 2; done; curl -sf -o /dev/null --max-time 5 http://127.0.0.1:11435/api/version",
-    ] : [],
-  )
-}
-
-# Fail the plan, not the push, while the ai-engine image has no pin yet.
-resource "terraform_data" "infer01_check" {
+resource "proxmox_virtual_environment_vm" "infer01" {
   count = local.infer01_enabled ? 1 : 0
-  input = local.infer01_images.ai_engine
+
+  name        = "infer01"
+  description = "llama.cpp inference on the GPUs (Debian 13). Managed by Tofu (infer01.tf)."
+  node_name   = var.infer01.node
+  vm_id       = local.infer01_vmid
+  # lab-zone: obs01 finds it under its name in the lab zone, as it does the bootc VMs.
+  tags       = ["debian", "gpu", "lab-zone", "observe"]
+  protection = true
+
+  # What the ollama VM has: UEFI and PCIe for the cards. No enrolled keys, so Secure Boot is off
+  # (DKMS modules aren't signed by anyone the firmware knows).
+  machine       = "q35"
+  bios          = "ovmf"
+  scsi_hardware = "virtio-scsi-single"
+
+  efi_disk {
+    datastore_id      = local.infer01_os_datastore
+    file_format       = "raw"
+    type              = "4m"
+    pre_enrolled_keys = false
+  }
+
+  cpu {
+    cores = 8
+    type  = "host"
+  }
+
+  memory {
+    dedicated = var.infer01.memory
+  }
+
+  # The Debian disk Coder workspaces are cloned from (images/workspace-base): the pinned cloud image
+  # plus the guest agent, which the push needs. 60G: CUDA is ~10, a llama.cpp build ~2.
+  disk {
+    datastore_id = local.infer01_os_datastore
+    interface    = "scsi1"
+    import_from  = proxmox_download_file.workspace_base.id
+    size         = 60
+    file_format  = "raw"
+    iothread     = true
+    discard      = "on"
+  }
+
+  # Models.
+  disk {
+    datastore_id = var.infer01.models_datastore
+    interface    = "scsi2"
+    size         = var.infer01.models_size
+    file_format  = "raw"
+    iothread     = true
+    discard      = "on"
+    backup       = false
+  }
+
+  boot_order = ["scsi1"]
+
+  dynamic "hostpci" {
+    for_each = { for i, k in sort(keys(proxmox_hardware_mapping_pci.infer01)) : i => k }
+    content {
+      device  = "hostpci${hostpci.key}"
+      mapping = hostpci.value
+      pcie    = true
+      rombar  = true
+    }
+  }
+
+  network_device {
+    mac_address = format("02:00:00:00:%02x:%02x", floor(local.infer01_vmid / 256), local.infer01_vmid % 256)
+    bridge      = "vmbr0"
+    model       = "virtio"
+    firewall    = true
+  }
+
+  serial_device {}
+
+  initialization {
+    datastore_id = local.infer01_os_datastore
+    upgrade      = false
+
+    user_account {
+      username = "admin"
+      keys     = [var.admin_ssh_key]
+    }
+
+    ip_config {
+      ipv4 {
+        address = "${local.infer01_ip}/${split("/", var.network.subnet)[1]}"
+        gateway = var.network.gateway
+      }
+    }
+
+    dns {
+      domain  = var.domain
+      servers = var.network.dns_servers
+    }
+  }
+
+  agent {
+    enabled = true
+  }
+
+  operating_system {
+    type = "l26"
+  }
 
   lifecycle {
-    precondition {
-      condition     = !local.infer01_has_gpus || local.infer01_images.ai_engine != null
-      error_message = "infer01: set local.infer01_images.ai_engine (tofu/infer01.tf) to the ai-engine image the release build pushed before attaching the cards."
-    }
+    # As the bootc VMs (modules/bootc_vm): never replaced by accident, and a newer base disk doesn't
+    # touch a VM that exists.
+    prevent_destroy = true
+    ignore_changes  = [disk[0].import_from]
   }
 }
 
-# Inbound DROP, plus the ollama VM's rules (ollama_firewall.tf) for the same services.
+locals {
+  infer01_os_datastore = coalesce(var.infer01.os_datastore, var.datastore)
+}
+
+resource "terraform_data" "infer01_push" {
+  count            = local.infer01_enabled ? 1 : 0
+  triggers_replace = [sha256(local.infer01_push)]
+
+  provisioner "local-exec" {
+    command     = "${path.module}/../scripts/push-vm.py"
+    environment = { PUSH_SPEC_GZ = base64gzip(local.infer01_push) }
+  }
+
+  lifecycle {
+    replace_triggered_by = [proxmox_virtual_environment_vm.infer01]
+  }
+}
+
 module "infer01_firewall" {
-  source   = "./modules/vm_firewall"
-  for_each = module.infer01
+  source = "./modules/vm_firewall"
+  count  = local.infer01_enabled ? 1 : 0
 
   node_name     = var.infer01.node
-  vm_id         = each.value.vmid
-  ip            = each.value.ip
+  vm_id         = proxmox_virtual_environment_vm.infer01[0].vm_id
+  ip            = local.infer01_ip
   admin_sources = var.admin_sources
   scrape_source = module.obs01.ip
 
   rules = [
-    { type = "in", action = "ACCEPT", proto = "tcp", dport = "11434,11435", source = module.mcpgw.ip, comment = "ai-engine inference and Ollama from the MCP gateway" },
-    { type = "in", action = "ACCEPT", proto = "tcp", dport = "11436", source = module.proxy["proxy01"].ip, comment = "ai-engine management and web UI from the reverse proxy (ai.<domain>)" },
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.mcpgw.ip, comment = "llama-server from the MCP gateway" },
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.coder.ip, comment = "llama-server from the Coder server (Coder Agents)" },
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.proxy["proxy01"].ip, comment = "llama-server's web UI from the reverse proxy (ai.<zone>)" },
   ]
 
-  depends_on = [module.infer01]
+  depends_on = [terraform_data.infer01_push]
 }

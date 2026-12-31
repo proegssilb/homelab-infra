@@ -1,0 +1,14 @@
+# Written by Tofu (tofu/infer01.tf): the models disk (scsi2).
+[Unit]
+Description=Models disk
+Requires=homelab-prepare-disk@scsi2.service
+After=homelab-prepare-disk@scsi2.service
+
+[Mount]
+What=/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2
+Where=/srv/models
+Type=ext4
+Options=defaults,noatime
+
+[Install]
+WantedBy=local-fs.target

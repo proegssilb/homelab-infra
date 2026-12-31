@@ -169,7 +169,7 @@ variable "infer01" {
   description = <<-EOT
     The GPU VM (tofu/infer01.tf), replacing the hand-made ollama VM. Off until its cutover
     (docs/bootc-vm-operations.md, "GPU VM cutover"):
-      enabled           create it (and its DNS record, firewall, disk download)
+      enabled           create it (and its DNS record and firewall)
       node              the node with the cards (the VM is pinned there: no HA, no migration)
       gpus              the cards to pass through, as cluster PCI mappings this state creates:
                         from `lspci -nnD` and `pvesh get /nodes/<node>/hardware/pci` on that node:
@@ -197,16 +197,4 @@ variable "infer01" {
     memory           = optional(number, 53248)
   })
   default = {}
-}
-
-variable "gpu_disk_version" {
-  description = "bootc-gpu-disk version for a new GPU VM. Null: the one :pinned points at (scripts/disk-version.py). Set it in a rebuild from scratch, with gpu_disk_url."
-  type        = string
-  default     = null
-}
-
-variable "gpu_disk_url" {
-  description = "Where to download the bootc-gpu disk from instead of Forgejo (blade02's DR copy). Null: Forgejo."
-  type        = string
-  default     = null
 }

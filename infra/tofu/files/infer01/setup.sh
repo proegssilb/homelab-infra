@@ -1,0 +1,116 @@
+#!/bin/bash
+# Make a plain Debian 13 VM the lab's inference VM (tofu/infer01.tf): NVIDIA driver and CUDA from
+# Debian, llama.cpp at a pinned commit, the models. Run by infer01-setup.service at boot and after
+# every push; each step does nothing when it's already done. The first run compiles llama.cpp and
+# downloads the models: follow it with `journalctl -fu infer01-setup`.
+set -euo pipefail
+conf=/etc/infer01
+# shellcheck source=/dev/null
+. "$conf/setup.env" # LLAMA_COMMIT, GPU_COUNT
+export DEBIAN_FRONTEND=noninteractive
+log() { echo "setup: $*"; }
+
+# ── packages ─────────────────────────────────────────────────────────────────────────────────
+packages=(
+  linux-image-cloud-amd64 linux-headers-cloud-amd64
+  nvidia-kernel-dkms nvidia-smi nvidia-modprobe nvidia-persistenced
+  nvidia-cuda-toolkit nvidia-cuda-dev libcuda1 libnvidia-ptxjitcompiler1
+  build-essential g++-13 cmake git libssl-dev
+  curl ca-certificates prometheus-node-exporter unattended-upgrades
+)
+installed=$(dpkg-query -W -f='${db:Status-Status}\n' "${packages[@]}" 2>/dev/null | grep -cx installed || true)
+if [ "$installed" -ne "${#packages[@]}" ]; then
+  log "installing packages"
+  apt-get -o DPkg::Lock::Timeout=900 update -q
+  apt-get -o DPkg::Lock::Timeout=900 install -y -q --no-install-recommends "${packages[@]}"
+fi
+
+id llama >/dev/null 2>&1 || useradd --system --user-group --home-dir /srv/models/home --no-create-home \
+  --shell /usr/sbin/nologin llama
+install -d -m 0755 -o llama -g llama /srv/models/home /srv/models/gguf /srv/models/by-hand
+
+# ── driver ───────────────────────────────────────────────────────────────────────────────────
+# DKMS builds the module for the newest kernel. The disk image may have booted an older one, whose
+# headers Debian no longer has: reboot once into the newest. Never in a loop, and never later on
+# (then the running kernel has the module).
+if [ "$GPU_COUNT" -gt 0 ]; then
+  if ! modinfo nvidia-current >/dev/null 2>&1; then
+    newest=$(linux-version list | linux-version sort | tail -1)
+    if [ "$newest" != "$(uname -r)" ] && [ ! -e /var/lib/infer01-rebooted ] \
+       && modinfo -k "$newest" nvidia-current >/dev/null 2>&1; then
+      log "rebooting from $(uname -r) into $newest, which has the NVIDIA module"
+      touch /var/lib/infer01-rebooted
+      systemctl reboot
+      exit 0
+    fi
+    log "no NVIDIA module for the running kernel $(uname -r); see: dkms status" >&2
+    exit 1
+  fi
+  rm -f /var/lib/infer01-rebooted
+  modprobe nvidia
+  systemctl enable --now nvidia-persistenced
+fi
+
+# ── llama.cpp ────────────────────────────────────────────────────────────────────────────────
+# One directory per build, named by the commit and the patches; `current` points at the one in use,
+# so going back is setting the old commit again (docs). Compiled as the llama user, installed as
+# root, so the service can't change its own program.
+patches=("$conf"/patches/*.patch)
+[ -e "${patches[0]}" ] || patches=()
+build=${LLAMA_COMMIT:0:12}-$(cat "$conf/build-llama.sh" "${patches[@]}" | sha256sum | cut -c1-8)
+if [ ! -x "/opt/llama.cpp/$build/bin/llama-server" ]; then
+  log "building llama.cpp $build (tens of minutes)"
+  work=/var/cache/llama-build
+  rm -rf "$work" && install -d -m 0755 -o llama -g llama "$work"
+  # A CUDA compile job takes up to 2 GB; the VM has few while the ollama VM still runs (cutover).
+  jobs=$(($(awk '/^MemTotal/ {print $2}' /proc/meminfo) / 2000000))
+  [ "$jobs" -le "$(nproc)" ] || jobs=$(nproc)
+  [ "$jobs" -ge 1 ] || jobs=1
+  (cd "$work" && nice runuser -u llama -- env HOME="$work" JOBS="$jobs" "$conf/build-llama.sh" "$LLAMA_COMMIT" "$work" "${patches[@]}")
+  rm -rf "/opt/llama.cpp/$build.new"
+  install -d "/opt/llama.cpp/$build.new/bin"
+  install -m 0755 "$work"/src/build/bin/{llama-server,llama-bench,llama-cli} "/opt/llama.cpp/$build.new/bin/"
+  mv -T "/opt/llama.cpp/$build.new" "/opt/llama.cpp/$build"
+  rm -rf "$work"
+fi
+ln -sfnT "$build" /opt/llama.cpp/current
+
+# ── models ───────────────────────────────────────────────────────────────────────────────────
+# models.tsv: sha256, URL (at a fixed revision), path under /srv/models/gguf. Checked once, when
+# downloaded; a file whose hash in the list changed is fetched again.
+while IFS=$'\t' read -r sha url path; do
+  [ -n "$sha" ] || continue
+  dest=/srv/models/gguf/$path
+  [ -f "$dest" ] && [ "$(cat "$dest.sha256" 2>/dev/null)" = "$sha" ] && continue
+  if [ -f "$dest" ] && echo "$sha  $dest" | sha256sum -c --quiet - 2>/dev/null; then
+    echo "$sha" > "$dest.sha256" # copied in by hand
+    continue
+  fi
+  log "downloading $path"
+  runuser -u llama -- mkdir -p "$(dirname "$dest")"
+  runuser -u llama -- curl -fsSL --retry 10 --retry-all-errors -C - -o "$dest.$sha.part" "$url"
+  if ! echo "$sha  $dest.$sha.part" | sha256sum -c --quiet -; then
+    rm -f "$dest.$sha.part"
+    log "$path: wrong SHA-256" >&2
+    exit 1
+  fi
+  mv "$dest.$sha.part" "$dest"
+  echo "$sha" > "$dest.sha256"
+done < "$conf/models.tsv"
+
+# ── service ──────────────────────────────────────────────────────────────────────────────────
+# Without its cards (cutover) the VM only prepares: the models belong on the GPUs, not in RAM.
+if [ "$GPU_COUNT" -eq 0 ]; then
+  systemctl disable --now llama-server.service
+  log "done; no cards attached, so llama-server stays off"
+  exit 0
+fi
+# A restart unloads the models for minutes: only when the build, the unit or the presets changed.
+sum=$(cat /etc/systemd/system/llama-server.service "$conf/models.ini" "$conf/check-gpus" <(echo "$build") | sha256sum | cut -d' ' -f1)
+systemctl enable llama-server.service
+if ! systemctl is-active -q llama-server.service || [ "$(cat /var/lib/infer01-running 2>/dev/null)" != "$sum" ]; then
+  log "(re)starting llama-server"
+  systemctl restart --no-block llama-server.service
+  echo "$sum" > /var/lib/infer01-running
+fi
+log "done"

@@ -32,15 +32,6 @@
     },
     {
       "customType": "regex",
-      "description": "The bootc-base build under the GPU image: the one :stable points at, which has run on the canary VMs for 24 h. renovate.yml adds the registry's address",
-      "managerFilePatterns": ["/^images/bootc-gpu/Containerfile$/"],
-      "matchStrings": ["ARG BASE_DIGEST=(?<currentDigest>sha256:[a-f0-9]{64})"],
-      "depNameTemplate": "minifig/bootc-base",
-      "currentValueTemplate": "stable",
-      "datasourceTemplate": "docker"
-    },
-    {
-      "customType": "regex",
       "description": "Pi's release download in the Coder template, with its SHA-256. The tag has a v that the version doesn't",
       "managerFilePatterns": ["/^infra/tofu/files/coder/proxmox-vm/main\\.tf$/"],
       "matchStrings": ["version = \"[0-9.]+\"\\s+url\\s+= \"https://github\\.com/(?<depName>earendil-works/pi)/releases/download/(?<currentValue>v[0-9.]+)/[^\"]+\"\\s+sha256\\s+= \"(?<currentDigest>[a-f0-9]{64})\""],
@@ -173,12 +164,6 @@
       "separateMajorMinor": false,
       "dependencyDashboardApproval": false,
       "groupName": "Debian build container",
-      "automerge": true
-    },
-    {
-      "description": "Merged by Renovate once bootc-gpu.yml has built and booted it. The GPU VM only gets it when bootc-gpu-pin is run",
-      "matchPackageNames": ["minifig/bootc-base"],
-      "groupName": "soaked bootc-base",
       "automerge": true
     }
   ]

@@ -56,8 +56,9 @@ for node in nodes:
             # Full name: not every short name resolves. The instance label keeps the
             # short name. bootc VMs (tofu/) have static addresses, so no DHCP lease
             # gives them a UniFi name: theirs live in the lab zone on dns01.
-            bootc = "bootc" in vm.get("tags", "").split(";")
-            fqdn = f"{name}.{LAB_ZONE}" if bootc else f"{name}.{DOMAIN}"
+            # infer01, which isn't bootc, says so with the tag lab-zone.
+            in_zone = {"bootc", "lab-zone"} & set(vm.get("tags", "").split(";"))
+            fqdn = f"{name}.{LAB_ZONE}" if in_zone else f"{name}.{DOMAIN}"
             targets.append({
                 "targets": [f"{fqdn}:{EXPORTER_PORT}"],
                 "labels": {"instance": name, "proxmox_node": node_name},

@@ -1,0 +1,6 @@
+#!/bin/bash
+# llama-server's ExecStartPre: every card must be there. Without them llama.cpp quietly runs on the
+# CPU, which looks up but is useless; failing keeps the unit retrying and visibly down.
+want=$1
+have=$(nvidia-smi -L 2>/dev/null | grep -c '^GPU ')
+[ "$have" -ge "$want" ] || { echo "nvidia-smi sees $have of $want GPUs" >&2; exit 1; }

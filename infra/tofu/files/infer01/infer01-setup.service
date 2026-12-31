@@ -1,0 +1,19 @@
+# Written by Tofu (tofu/infer01.tf).
+[Unit]
+Description=Driver, llama.cpp and models for llama-server
+Wants=network-online.target
+After=network-online.target cloud-final.service
+RequiresMountsFor=/srv/models
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/infer01/setup.sh
+# A mirror or Hugging Face being away: try again.
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

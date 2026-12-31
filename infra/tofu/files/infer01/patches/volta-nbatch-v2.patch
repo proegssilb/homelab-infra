@@ -1,0 +1,30 @@
+From 677f38bf8a174bc2b78316efd578a7c337c438c4 Mon Sep 17 00:00:00 2001
+From: Simione932 <simione932@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 15:01:51 +0000
+Subject: [PATCH] CUDA : restore Volta nbatch_V2 for head size 256
+
+The (256, 256, 64) config added in #27997 halved nbatch_V2 from 128
+to 64, doubling KV read traffic per context token on sm_70 and
+regressing prefill for hybrid models with head dim 256. Restore
+nbatch_V2=128, matching the Ampere row except for Q_in_reg.
+
+Fixes #32810
+
+Assisted-by: Prospero
+---
+ ggml/src/ggml-cuda/fattn-mma-f16.cuh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ggml/src/ggml-cuda/fattn-mma-f16.cuh b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+index 52f6e74961d3..c44cf0d95b13 100644
+--- a/ggml/src/ggml-cuda/fattn-mma-f16.cuh
++++ b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+@@ -139,7 +139,7 @@ static constexpr __host__ __device__ fattn_mma_config ggml_cuda_fattn_mma_get_co
+     GGML_CUDA_FATTN_MMA_CONFIG_CASE(576, 512, 64, 256, 1,  32, 160, 128,  64, 1, false);
+ 
+     GGML_CUDA_FATTN_MMA_CONFIG_CASE(256, 256, 32, 128, 2, 32, 128, 128, 64, 1, false);
+-    GGML_CUDA_FATTN_MMA_CONFIG_CASE(256, 256, 64, 128, 2, 32, 128, 64, 128, 2, false);
++    GGML_CUDA_FATTN_MMA_CONFIG_CASE(256, 256, 64, 128, 2, 32, 128, 128, 128, 2, false);
+ 
+     // TODO tune specifically for Volta
+     return ggml_cuda_fattn_mma_get_config_ampere(DKQ, DV, ncols);

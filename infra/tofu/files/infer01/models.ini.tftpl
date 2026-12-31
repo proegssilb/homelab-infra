@@ -1,0 +1,10 @@
+; Written by Tofu (local.infer01_models, tofu/infer01.tf). Keys are llama-server's long options.
+version = 1
+%{ for name, m in models ~}
+
+[${name}]
+model = /srv/models/gguf/${m.files[0].path}
+%{ for k, v in m.options ~}
+${k} = ${v}
+%{ endfor ~}
+%{ endfor ~}

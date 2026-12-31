@@ -1,0 +1,37 @@
+# Written by Tofu (tofu/infer01.tf). llama.cpp's own server as a router: one port, each request goes
+# to the model it names, loaded from /etc/infer01/models.ini on demand. No API key: the VM firewall
+# admits only the MCP gateway, the Coder server and proxy01 (the web UI, behind Authentik).
+[Unit]
+Description=llama.cpp server
+Wants=network-online.target
+After=network-online.target nvidia-persistenced.service infer01-setup.service
+RequiresMountsFor=/srv/models
+StartLimitIntervalSec=0
+
+[Service]
+User=llama
+Group=llama
+# The driver compiles kernels into ~/.nv on first use.
+Environment=HOME=/srv/models/home
+WorkingDirectory=/srv/models/home
+# As root (+): the service may not gain privileges, so the device nodes CUDA needs are made here.
+ExecStartPre=+/usr/bin/nvidia-modprobe -u -c=0
+ExecStartPre=+/etc/infer01/check-gpus ${gpu_count}
+# by-hand: any GGUF put there is served too, under its file name (evals; not in Tofu).
+# memory-margin: before a load, idle models are unloaded until it fits with this much VRAM spare.
+ExecStart=/opt/llama.cpp/current/bin/llama-server --host 0.0.0.0 --port ${port} \
+  --models-preset /etc/infer01/models.ini --models-dir /srv/models/by-hand \
+  --models-memory-margin 1024 --metrics
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+LimitMEMLOCK=infinity
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/models
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

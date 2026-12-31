@@ -38,7 +38,5 @@ jobs:
           # list without dates, which skips minimumReleaseAge. 10 pages = the 1000 newest tags.
           RENOVATE_DOCKER_MAX_PAGES: "10"
           GITHUB_COM_TOKEN: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
-          # Where bootc-base lives (renovate.json): the registry's address isn't in this public repo.
-          RENOVATE_PACKAGE_RULES: '[{"matchPackageNames": ["minifig/bootc-base"], "registryUrls": ["${{ github.server_url }}"]}]'
           LOG_LEVEL: info
         run: renovate

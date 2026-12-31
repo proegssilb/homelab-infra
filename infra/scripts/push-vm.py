@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Push config files, commands and secrets to a bootc VM over SSH.
+"""Push config files, commands and secrets to a VM over SSH.
 
-Called by Tofu (modules/bootc_vm, local-exec) with the spec as JSON, gzipped and
+Called by Tofu (modules/bootc_vm and infer01.tf, local-exec) with the spec as JSON, gzipped and
 base64-encoded in $PUSH_SPEC_GZ (plain JSON in $PUSH_SPEC also works):
 
   {"host": "...", "vmid": 123, "user": "admin", "wait_seconds": 900,
+   "host_key_file": "/var/log/...",                        # optional, see HOST_KEY_FILE
    "files":   [{"path": "/etc/...", "mode": "0644", "content_b64": "..."},
                {"path": "/etc/...", "mode": "0644", "source": "/local/file", "sha256": "..."}],
    "run":     ["shell command run as root", ...],          # after the files
@@ -48,7 +49,8 @@ import urllib.request
 # so they're fetched for every push, never cached.
 KNOWN_HOSTS = Path(tempfile.mkdtemp(prefix="push-vm-")) / "known_hosts"
 # The image republishes it there (ssh-host-key-publish.path): the SELinux-confined
-# guest agent can read its own log directory but not /etc/ssh.
+# guest agent can read its own log directory but not /etc/ssh. A VM that isn't bootc names
+# its own in the spec's host_key_file.
 HOST_KEY_FILE = "/var/log/qemu-ga/ssh-host-key.pub"
 
 
@@ -73,7 +75,7 @@ def host_key(spec: dict) -> str | None:
     try:
         vms = pve("/cluster/resources?type=vm")
         node = next(v["node"] for v in vms if v.get("vmid") == spec["vmid"])
-        q = urllib.parse.urlencode({"file": HOST_KEY_FILE})
+        q = urllib.parse.urlencode({"file": spec.get("host_key_file", HOST_KEY_FILE)})
         key = pve(f"/nodes/{node}/qemu/{spec['vmid']}/agent/file-read?{q}")["content"].strip()
         return key if key.startswith("ssh-ed25519 ") else None
     except Exception:

@@ -1,0 +1,5 @@
+# Written by Tofu (tofu/infer01.tf): stay on this driver. Volta's last branch is 580, and CUDA 12.4
+# needs 550 or later. If Debian drops this version, a fresh VM gets Debian's current one.
+Package: src:nvidia-graphics-drivers
+Pin: version 550.163.01*
+Pin-Priority: 1001
