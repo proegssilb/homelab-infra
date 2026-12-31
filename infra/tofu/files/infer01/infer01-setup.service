@@ -2,7 +2,9 @@
 [Unit]
 Description=Driver, llama.cpp and models for llama-server
 Wants=network-online.target
-After=network-online.target cloud-final.service
+# Not after cloud-final.service: that waits for multi-user.target, which wants this unit, and systemd
+# breaks the cycle by skipping this unit at boot.
+After=network-online.target
 RequiresMountsFor=/srv/models
 StartLimitIntervalSec=0
 
