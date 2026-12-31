@@ -153,6 +153,12 @@ variable "oidc_client_secrets" {
   sensitive   = true
 }
 
+variable "proxmox_oidc_client_secret" {
+  description = "OIDC client secret of Proxmox's Authentik login (authentik_apps.tf, proxmox_viewers.tf). TF_VAR_proxmox_oidc_client_secret from Bitwarden."
+  type        = string
+  sensitive   = true
+}
+
 variable "agentgateway_ui_client_secret" {
   description = "OIDC client secret for agentgateway's UI (Authentik app agentgateway-ui). The mcpgw VM reads the same Bitwarden value (agentgateway_app/agentgateway_ui_client_secret, mcpgw.tf)."
   type        = string

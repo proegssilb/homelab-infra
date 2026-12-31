@@ -522,6 +522,37 @@ resource "authentik_outpost_provider_attachment" "ai_engine" {
   protocol_provider = authentik_provider_proxy.ai_engine.id
 }
 
+# ── Proxmox ────────────────────────────────────────────────────────────────────
+
+# Read-only login to Proxmox (the realm and its rights: proxmox_viewers.tf). Proxmox sends the
+# address it was opened at, without a path, as the redirect.
+resource "authentik_provider_oauth2" "proxmox" {
+  name               = "Proxmox"
+  client_id          = "proxmox"
+  client_secret      = var.proxmox_oidc_client_secret
+  authorization_flow = data.authentik_flow.default_authorization.id
+  invalidation_flow  = data.authentik_flow.default_invalidation.id
+  signing_key        = data.authentik_certificate_key_pair.self_signed.id
+  grant_types        = ["authorization_code"]
+  allowed_redirect_uris = [
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://proxmox.${var.domain}" },
+    { matching_mode = "strict", redirect_uri_type = "authorization", url = "https://proxmox.${var.zone}" },
+  ]
+  property_mappings = [
+    data.authentik_property_mapping_provider_scope.openid.id,
+    data.authentik_property_mapping_provider_scope.email.id,
+    data.authentik_property_mapping_provider_scope.profile.id,
+    authentik_property_mapping_provider_scope.groups.id,
+  ]
+}
+
+resource "authentik_application" "proxmox" {
+  name              = "Proxmox"
+  slug              = "proxmox"
+  protocol_provider = authentik_provider_oauth2.proxmox.id
+  meta_launch_url   = "https://proxmox.${var.domain}"
+}
+
 # ── Who may open what ──────────────────────────────────────────────────────────
 
 # Authentik lets every account into an app with no policy, so every app needs one: here, or its
@@ -540,6 +571,7 @@ locals {
     homeassistant = { app = authentik_application.homeassistant.uuid, groups = ["homeassistant-users", "homelab-admins"] }
     mcp           = { app = authentik_application.agentgateway_mcp.uuid, groups = ["mcp-users", "homelab-admins"] }
     mcp_ui        = { app = authentik_application.agentgateway_ui.uuid, groups = ["homelab-admins"] }
+    proxmox       = { app = authentik_application.proxmox.uuid, groups = ["proxmox-viewers"] }
   }
 }
 
