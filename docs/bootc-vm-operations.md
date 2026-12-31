@@ -86,7 +86,8 @@ the one uptime-sensitive VM, so nothing disruptive happens on a timer.
   CUDA 13 doesn't support Volta.
 - llama-server refuses to start unless `nvidia-smi` sees every card (llama.cpp would otherwise quietly
   run on the CPU).
-- The cards are cluster PCI mappings (`infer01-gpu0`, `infer01-gpu1`) made from the tfvar `infer01.gpus`;
+- The cards are cluster PCI mappings made by hand (Datacenter > Resource Mappings), named in the tfvar
+  `infer01.gpus`: Tofu's token may use mappings but not change them. After swapping a card, fix its mapping;
   the VM is pinned to the node that has them (no HA, no migration). UEFI, Secure Boot off.
 - The models disk (`/srv/models`) is local to the node and out of vzdump: models download again.
 - `scripts/reinstall-os.py` is for bootc VMs: its default install disk is the wrong one here.

@@ -116,21 +116,6 @@ locals {
   })
 }
 
-# The cards, as cluster PCI resource mappings (one per card; IDs from the tfvar, read on the node).
-resource "proxmox_hardware_mapping_pci" "infer01" {
-  for_each = local.infer01_enabled ? { for i, g in var.infer01.gpus : "infer01-gpu${i}" => g } : {}
-
-  name    = each.key
-  comment = "infer01 (tofu/infer01.tf)"
-  map = [{
-    node         = var.infer01.node
-    path         = each.value.path
-    id           = each.value.id
-    subsystem_id = each.value.subsystem_id
-    iommu_group  = each.value.iommu_group
-  }]
-}
-
 resource "proxmox_virtual_environment_vm" "infer01" {
   count = local.infer01_enabled ? 1 : 0
 
@@ -190,7 +175,9 @@ resource "proxmox_virtual_environment_vm" "infer01" {
   boot_order = ["scsi1"]
 
   dynamic "hostpci" {
-    for_each = { for i, k in sort(keys(proxmox_hardware_mapping_pci.infer01)) : i => k }
+    # The cards, by their cluster PCI mappings: made by hand (Tofu's token may use mappings, not
+    # change them).
+    for_each = { for i, name in var.infer01.gpus : i => name }
     content {
       device  = "hostpci${hostpci.key}"
       mapping = hostpci.value
