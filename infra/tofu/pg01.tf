@@ -48,6 +48,7 @@ module "pg01" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/postgres.container", content = templatefile("${local.pg_files}/postgres.container.tftpl", { image = local.pg01_image, data_dir = local.pg01_data_dir, conf_dir = "/etc/pg01", description = "the shared PostgreSQL for mealie, freshrss, anamnesis and homeassistant" }) },

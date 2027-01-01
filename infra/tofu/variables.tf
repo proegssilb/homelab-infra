@@ -13,6 +13,12 @@ variable "admin_ssh_key" {
   type        = string
 }
 
+variable "user_keys" {
+  description = "Per-person SSH accounts on the bootc VMs and infer01 (username -> public key; modules/bootc_vm, docs/tailscale-ssh.md). Public keys are not secrets; the tfvars file stays gitignored. Empty (default): no extra accounts anywhere."
+  type        = map(string)
+  default     = {}
+}
+
 variable "domain" {
   description = "The lab's base domain (VMs' search domain; the registry is code.<domain>)."
   type        = string

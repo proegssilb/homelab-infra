@@ -104,15 +104,24 @@ locals {
         { path = "/etc/infer01/check-gpus", content = file("${local.infer01_files}/check-gpus"), mode = "0755" },
       ],
       [for p in fileset("${local.infer01_files}/patches", "*.patch") : { path = "/etc/infer01/patches/${p}", content = file("${local.infer01_files}/patches/${p}") }],
+      # The per-person accounts (user_keys): the bootc VMs' script, referenced from the module's
+      # files dir (one shared script, not a copy). Only when there are keys to push.
+      length(var.user_keys) == 0 ? [] : [
+        { path = "/etc/homelab/users.tsv", content = join("", concat(["# Written by Tofu (tofu/infer01.tf, user_keys): username<TAB>public key.\n"], [for u, k in var.user_keys : "${u}\t${k}\n"])) },
+        { path = "/etc/homelab/homelab-users.sh", content = file("${path.module}/modules/bootc_vm/files/homelab-users.sh"), mode = "0755" },
+      ],
     ) : { path = f.path, mode = try(f.mode, "0644"), content_b64 = base64encode(f.content) }]
-    run = [
-      # Patches removed here must go there too.
-      "cd /etc/infer01/patches && for p in *.patch; do case ' ${join(" ", fileset("${local.infer01_files}/patches", "*.patch"))} ' in *\" $p \"*) ;; *) rm -f \"$p\" ;; esac; done",
-      "systemctl daemon-reload",
-      "systemctl enable --now srv-models.mount",
-      "systemctl enable infer01-setup.service",
-      "systemctl restart --no-block infer01-setup.service",
-    ]
+    run = concat(
+      [
+        # Patches removed here must go there too.
+        "cd /etc/infer01/patches && for p in *.patch; do case ' ${join(" ", fileset("${local.infer01_files}/patches", "*.patch"))} ' in *\" $p \"*) ;; *) rm -f \"$p\" ;; esac; done",
+        "systemctl daemon-reload",
+        "systemctl enable --now srv-models.mount",
+        "systemctl enable infer01-setup.service",
+        "systemctl restart --no-block infer01-setup.service",
+      ],
+      length(var.user_keys) == 0 ? [] : ["/etc/homelab/homelab-users.sh"],
+    )
   })
 }
 
@@ -255,11 +264,12 @@ module "infer01_firewall" {
   source = "./modules/vm_firewall"
   count  = local.infer01_enabled ? 1 : 0
 
-  node_name     = var.infer01.node
-  vm_id         = proxmox_virtual_environment_vm.infer01[0].vm_id
-  ip            = local.infer01_ip
-  admin_sources = var.admin_sources
-  scrape_source = module.obs01.ip
+  node_name           = var.infer01.node
+  vm_id               = proxmox_virtual_environment_vm.infer01[0].vm_id
+  ip                  = local.infer01_ip
+  admin_sources       = var.admin_sources
+  scrape_source       = module.obs01.ip
+  tailnet_ssh_sources = local.tailnet_ssh_from
 
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.mcpgw.ip, comment = "llama-server from the MCP gateway" },

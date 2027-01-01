@@ -87,6 +87,7 @@ module "egress01" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/egress-proxy.container", content = templatefile("${local.egress01_files}/egress-proxy.container.tftpl", { image = local.egress01_image, mode = local.egress01_allowlist_mode }) },
@@ -112,11 +113,12 @@ module "egress01" {
 module "egress01_firewall" {
   source = "./modules/vm_firewall"
 
-  node_name     = local.common.node_name
-  vm_id         = module.egress01.vmid
-  ip            = module.egress01.ip
-  admin_sources = var.admin_sources
-  scrape_source = module.obs01.ip
+  node_name           = local.common.node_name
+  vm_id               = module.egress01.vmid
+  ip                  = module.egress01.ip
+  admin_sources       = var.admin_sources
+  scrape_source       = module.obs01.ip
+  tailnet_ssh_sources = local.tailnet_ssh_from
 
   rules = [for s in local.egress01_services : {
     type = "in", action = "ACCEPT", proto = s.proto, dport = s.port, source = var.agents_cidr, comment = "Workspaces: ${s.comment}"

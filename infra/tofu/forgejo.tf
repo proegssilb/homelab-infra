@@ -46,6 +46,7 @@ module "forgejo" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/forgejo.network", content = file("${local.forgejo_files}/forgejo.network") },
@@ -94,11 +95,12 @@ module "forgejo" {
 module "forgejo_firewall" {
   source = "./modules/vm_firewall"
 
-  node_name     = local.common.node_name
-  vm_id         = module.forgejo.vmid
-  ip            = module.forgejo.ip
-  admin_sources = var.admin_sources
-  scrape_source = module.obs01.ip
+  node_name           = local.common.node_name
+  vm_id               = module.forgejo.vmid
+  ip                  = module.forgejo.ip
+  admin_sources       = var.admin_sources
+  scrape_source       = module.obs01.ip
+  tailnet_ssh_sources = local.tailnet_ssh_from
 
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = "3000,2222", source = module.proxy["proxy01"].ip, comment = "Forgejo web and git over SSH from the reverse proxy (code.<domain>)" },

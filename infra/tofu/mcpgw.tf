@@ -100,6 +100,7 @@ module "mcpgw" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/mcpgw.network", content = file("${local.mcpgw_files}/mcpgw.network") },
@@ -157,11 +158,12 @@ module "mcpgw" {
 module "mcpgw_firewall" {
   source = "./modules/vm_firewall"
 
-  node_name     = local.common.node_name
-  vm_id         = module.mcpgw.vmid
-  ip            = module.mcpgw.ip
-  admin_sources = var.admin_sources
-  scrape_source = module.obs01.ip
+  node_name           = local.common.node_name
+  vm_id               = module.mcpgw.vmid
+  ip                  = module.mcpgw.ip
+  admin_sources       = var.admin_sources
+  scrape_source       = module.obs01.ip
+  tailnet_ssh_sources = local.tailnet_ssh_from
 
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = "${local.mcpgw_config.mcp_port},${local.mcpgw_config.ui_port}", source = module.proxy["proxy01"].ip, comment = "MCP and UI from the reverse proxy (mcp., mcp-admin.<domain>)" },

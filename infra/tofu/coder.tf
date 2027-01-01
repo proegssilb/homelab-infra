@@ -91,6 +91,7 @@ module "coder" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/coder.container", content = templatefile("${local.coder_files}/coder.container.tftpl", { image = local.coder_image, domain = var.domain }) },
@@ -148,13 +149,14 @@ module "coder" {
 module "coder_firewall" {
   source = "./modules/vm_firewall"
 
-  node_name      = local.common.node_name
-  vm_id          = module.coder.vmid
-  ip             = module.coder.ip
-  admin_sources  = var.admin_sources
-  scrape_source  = module.obs01.ip
-  output_policy  = "DROP"
-  internet_ipset = true
+  node_name           = local.common.node_name
+  vm_id               = module.coder.vmid
+  ip                  = module.coder.ip
+  admin_sources       = var.admin_sources
+  scrape_source       = module.obs01.ip
+  output_policy       = "DROP"
+  internet_ipset      = true
+  tailnet_ssh_sources = local.tailnet_ssh_from
 
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = "7080", source = module.proxy["proxy01"].ip, comment = "Coder HTTP from the reverse proxy (dev.<domain>)" },

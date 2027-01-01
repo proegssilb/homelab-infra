@@ -91,6 +91,22 @@ locals {
   # the dump at once (Persistent= only catches up on a run it has missed).
   pg_dump_run = [for d in var.pg_dumps : "systemctl enable --now homelab-pg-dump@${d.container}.timer"]
 
+  # Per-person accounts (var.user_keys): the rendered list and the script that creates
+  # them (files/homelab-users.sh). Only when user_keys is non-empty: the default {}
+  # leaves the push spec untouched, so a VM without keys never sees these files.
+  user_files = length(var.user_keys) == 0 ? [] : [
+    {
+      path = "/etc/homelab/users.tsv"
+      mode = "0644"
+      content = join("", concat(
+        ["# Written by Tofu (modules/bootc_vm, user_keys): username<TAB>public key.\n"],
+        [for u, k in var.user_keys : "${u}\t${k}\n"],
+      ))
+    },
+    { path = "/etc/homelab/homelab-users.sh", source = "${path.module}/files/homelab-users.sh", mode = "0755" },
+  ]
+  user_run = length(var.user_keys) == 0 ? [] : ["/etc/homelab/homelab-users.sh"]
+
   # chown: hand the whole filesystem over once, then record it on the disk itself
   # (<mount>/.homelab-owner), so a push doesn't walk a big disk every time and an OS
   # reinstall doesn't repeat it. -xdev: never into a filesystem mounted below it.
@@ -168,6 +184,7 @@ locals {
       "systemctl restart bootc-fetch-apply-updates.timer",
       "systemctl start bootc-image-metric.service",
     ],
+    local.user_run,
   )
 
   push_spec = jsonencode({
@@ -177,7 +194,7 @@ locals {
     wait_seconds = 900
     # Inline files carry their content; source files carry a path and its hash (so
     # a changed file still changes the spec and re-runs the push).
-    files = [for f in concat(local.base_files, local.prepare_disk_files, local.mount_files, local.pg_dump_files, var.files) : {
+    files = [for f in concat(local.base_files, local.prepare_disk_files, local.mount_files, local.pg_dump_files, local.user_files, var.files) : {
       path        = f.path
       mode        = f.mode
       content_b64 = try(f.source, null) == null ? base64encode(f.content) : null

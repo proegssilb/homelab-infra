@@ -22,6 +22,7 @@ module "dns01" {
   admin_ssh_key   = local.common.admin_ssh_key
   loki_url        = local.common.loki_url
   registry_mirror = local.common.registry_mirror
+  user_keys       = local.common.user_keys
 
   files = [
     { path = "/etc/containers/systemd/pdns.container", content = file("${path.module}/files/pdns/pdns.container") },

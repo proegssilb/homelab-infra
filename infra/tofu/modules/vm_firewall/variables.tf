@@ -18,6 +18,12 @@ variable "admin_sources" {
   type        = list(string)
 }
 
+variable "tailnet_ssh_sources" {
+  description = "Addresses tailnet SSH arrives from: the subnet routers' lab IPs (tailscaled source-NATs tailnet traffic to them; docs/tailscale-ssh.md). Who actually gets through is decided by the tailnet ACLs, not here. Empty: no rule."
+  type        = list(string)
+  default     = []
+}
+
 variable "scrape_source" {
   description = "Prometheus' address (obs01), allowed in on node_exporter's port."
   type        = string

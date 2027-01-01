@@ -200,6 +200,28 @@ variable "admin_ssh_key" {
   type        = string
 }
 
+variable "user_keys" {
+  description = <<-EOT
+    Per-person SSH accounts: username -> public key, created on every push by files/homelab-users.sh
+    (no sudo). Public keys are not secrets, like admin_ssh_key; who may reach the VM at all is gated
+    by the tailnet ACLs, not here (docs/tailscale-ssh.md). Removing an entry revokes that person's
+    logins on the next push (removing the account itself is manual day-2). Empty: nothing pushed, so
+    the VM's push spec stays as if this variable didn't exist.
+  EOT
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for u in keys(var.user_keys) : can(regex("^[a-z_][a-z0-9_-]{0,31}$", u)) && !contains(["admin", "root"], u)])
+    error_message = "user_keys usernames must be plain ([a-z_][a-z0-9_-]*, at most 32 chars) and never admin or root."
+  }
+
+  validation {
+    condition     = alltrue([for k in values(var.user_keys) : can(regex("^(ssh-|ecdsa-|sk-)[A-Za-z0-9+/=]+", k))])
+    error_message = "user_keys values must be SSH public keys (ssh-*, ecdsa-* or sk-* prefix)."
+  }
+}
+
 variable "loki_url" {
   description = "Loki base URL for Alloy (written to /etc/alloy/endpoints.env)."
   type        = string

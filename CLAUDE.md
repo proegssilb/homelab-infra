@@ -370,6 +370,8 @@ belongs in the image, not in cloud-init.
   `install_disk_version`/`install_disk_url` and `workspace_disk_version`/`workspace_disk_url` to it.
 - Day-2 procedures (data disks, fresh OS, re-addressing, retiring data): `docs/bootc-vm-operations.md`.
   Why it's built this way, rejected alternatives and lessons: `docs/bootc-lab-design.md`. Lab DHCP is `.20–.99`.
+- SSH via Tailscale into the lab VMs (subnet routers tsrouter01/02; the console ACLs gate who reaches a VM,
+  tfvar `user_keys` creates the per-person accounts): `docs/tailscale-ssh.md`.
 - Never run `pdnsutil tsigkey list` (it prints the secret). Rotate with
   `scripts/bw-run -- scripts/bw-generate.py dns/tsig-tofu --rotate`, then targeted-apply dns01's push
   before a full apply (a full plan refreshes records with the new key first and fails NOTAUTH).

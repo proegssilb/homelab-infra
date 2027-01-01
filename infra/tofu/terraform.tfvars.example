@@ -38,6 +38,14 @@ pg01_backup_nfs = { server = "nas.example.com", path = "/srv/pg-backups" }
 # Where Tofu pushes from: allowed in on SSH by the VM firewalls (coder, coderdb, ...).
 admin_sources = ["10.0.7.7"]
 
+# Per-person SSH accounts on the bootc VMs and infer01 (modules/bootc_vm; docs/tailscale-ssh.md):
+# username -> public key. Public keys are not secrets, but this file is site-specific and stays
+# gitignored. Unset or empty: no extra accounts anywhere.
+user_keys = {
+  alice = "ssh-ed25519 AAAA... alice@laptop"
+  bob   = "ssh-ed25519 AAAA... bob@workstation"
+}
+
 # Coder workspace subnet (UniFi Agents, VLAN 30).
 agents_cidr = "10.0.30.0/24"
 

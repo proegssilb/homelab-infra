@@ -30,7 +30,13 @@ locals {
     # Pull-through registry cache (Zot on aptcache01). VMs fall back to the upstream
     # registries when it doesn't answer, so bootstrap order doesn't matter.
     registry_mirror = "aptcache01.${var.zone}:5000"
+    user_keys       = var.user_keys
   }
+
+  # The subnet routers' lab addresses (tsrouters.tf). Tailnet SSH arrives source-NATed to one of
+  # them, so the firewalled VMs allow tcp/22 from these only; the tailnet ACLs decide who actually
+  # gets through (docs/tailscale-ssh.md).
+  tailnet_ssh_from = [module.tsrouter["tsrouter01"].ip, module.tsrouter["tsrouter02"].ip]
 }
 
 # The disk version :stable points at (scripts/disk-version.py: the image's version label).

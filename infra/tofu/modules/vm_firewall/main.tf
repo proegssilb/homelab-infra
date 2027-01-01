@@ -70,7 +70,16 @@ locals {
     { type = "in", action = "ACCEPT", proto = "tcp", dport = "9100", source = var.scrape_source, comment = "Prometheus node_exporter scrape" },
     { type = "out", action = "DROP", proto = "udp", sport = "67", comment = "No rogue DHCP server" },
   ]
-  rules = concat(local.base_rules, var.rules)
+
+  # Tailnet SSH (docs/tailscale-ssh.md): the subnet routers source-NAT tailnet traffic to their
+  # own address, so it arrives from them; the tailnet ACLs decide who actually gets through. Kept
+  # apart from admin_sources' rule so that one keeps its exact meaning. Appended after the
+  # caller's rules: PVE rules are positional (see above).
+  tailnet_ssh_rules = length(var.tailnet_ssh_sources) == 0 ? [] : [
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = "22", source = join(",", var.tailnet_ssh_sources), comment = "Tailnet SSH via the subnet routers (gated by the tailnet ACLs)" },
+  ]
+
+  rules = concat(local.base_rules, var.rules, local.tailnet_ssh_rules)
 }
 
 resource "proxmox_virtual_environment_firewall_rules" "vm" {
