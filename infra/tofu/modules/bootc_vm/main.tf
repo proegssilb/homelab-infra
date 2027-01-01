@@ -280,6 +280,8 @@ resource "proxmox_virtual_environment_vm" "vm" {
     firewall    = var.firewall
   }
 
+  serial_device {}
+
   initialization {
     datastore_id = var.datastore
     # Proxmox's cloud-init defaults to "upgrade packages" (package_upgrade: true in
