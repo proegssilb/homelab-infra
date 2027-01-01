@@ -7,13 +7,13 @@
 # Sticky key: the app's session cookie once the app has set it. Before that (Proxmox's OIDC flow:
 # PVEAuthCookie only arrives after the IdP redirect), fall back to the client address so the whole
 # login flow stays on one node; an empty hash key would round-robin across the pool instead.
-map $cookie_${v.sticky_cookie} ${v.name}_sticky_key {
+map $cookie_${v.sticky_cookie} $${v.name}_sticky_key {
   default  $cookie_${v.sticky_cookie};
   ""       $remote_addr;
 }
 
 upstream ${v.name}_backend {
-  hash ${v.name}_sticky_key consistent;
+  hash $${v.name}_sticky_key consistent;
 %{ else ~}
 
 upstream ${v.name}_backend {
