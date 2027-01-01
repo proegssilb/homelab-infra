@@ -525,17 +525,17 @@ locals {
 locals {
   release_tools = {
     pi = {
-      version = "1.8.0"
-      url     = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-linux-x64.tar.gz"
-      sha256  = "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0"
+      version = "1.10.0"
+      url     = "https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-linux-x64.tar.gz"
+      sha256  = "9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82"
       root    = "pi"
       binary  = "pi"
     }
     gh = {
-      version = "2.106.1"
-      url     = "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz"
-      sha256  = "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
-      root    = "gh_2.106.1_linux_amd64"
+      version = "2.108.0"
+      url     = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
+      sha256  = "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+      root    = "gh_2.108.0_linux_amd64"
       binary  = "bin/gh"
     }
   }
