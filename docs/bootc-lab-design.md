@@ -198,5 +198,7 @@ there: the operator brings them through Bitwarden.
   Quadlet containers are immune (recreated at each start). Not reported upstream.
 - **Proxmox tests a metric server's connection on update**, so the OTLP target can only move once
   the new Prometheus answers.
-- **The install disk's kernel line has `console=ttyS0`**: without a serial port the getty respawned
-  every 10 s; the image skips it when there's no UART.
+- **The install disk's kernel line has `console=ttyS0`**: the bootc VM is now given a serial device
+  (`modules/bootc_vm`: `serial_device {}`), so the getty starts and serves as Proxmox's Shell console.
+  The image still skips it when there's no UART behind the port (type 0) — a safety net: before the
+  device existed, agetty failed and respawned every 10 s, flooding Loki.
