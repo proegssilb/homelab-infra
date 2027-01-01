@@ -24,4 +24,6 @@ _nginx_vhosts_platform:
     # Every node in the lab tfvar proxmox_ui_nodes, as <node>.<domain>:<this port>.
     upstream_proxmox_nodes: 8006
     upstream_servers: []
+    # Sticky on PVEAuthCookie; nginx hashes the client address instead until the cookie exists
+    # (the OIDC login flow sets it only after the IdP redirect), so one node sees the whole login.
     sticky_cookie: PVEAuthCookie
