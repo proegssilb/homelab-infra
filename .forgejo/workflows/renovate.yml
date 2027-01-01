@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     # Renovate's own image, pinned like any other dependency (tag + digest).
     container:
-      image: ghcr.io/renovatebot/renovate:44.198.0@sha256:9ace7c60234605b242fa7edf44f77a70a17f3b0e963e8e969bd59341a5b4295d
+      image: ghcr.io/renovatebot/renovate:44.264.1@sha256:35777dd4aa87beee05ba64c7728a2c5e3c70687fdb654909710bac93c697efd1
     timeout-minutes: 60
     steps:
       - name: renovate
