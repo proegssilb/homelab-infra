@@ -65,8 +65,11 @@ locals {
     upstream_bearer_secret = try(v.upstream_bearer_secret, null)
   }]
   proxy_bearer_vhosts = [for v in local.proxy_vhosts_base : v if v.upstream_bearer_secret != null]
+  # sticky_var: the nginx variable the map below defines, passed pre-rendered ("$<name>_sticky_key")
+  # because a template can't emit a literal $ next to an interpolation ($${...} escapes it instead).
   proxy_vhost_confs = [for v in local.proxy_vhosts_base : merge(v, {
-    pool = length(v.upstream_servers) > 1 || v.sticky_cookie != null
+    pool       = length(v.upstream_servers) > 1 || v.sticky_cookie != null
+    sticky_var = v.sticky_cookie != null ? format("$%s_sticky_key", v.name) : ""
   })]
 
   # One certificate for *.<domain> and *.<zone> (the lab zone, where new vhost names go: their
