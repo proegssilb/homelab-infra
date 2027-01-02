@@ -19,7 +19,7 @@ packages=(
   linux-image-cloud-amd64 linux-headers-cloud-amd64
   nvidia-cuda-toolkit nvidia-cuda-dev
   build-essential g++-13 cmake git libssl-dev
-  curl ca-certificates prometheus-node-exporter unattended-upgrades
+  curl ca-certificates prometheus-node-exporter rsyslog unattended-upgrades
 )
 driver=$(sed -n 's/.*nvidia-kernel-dkms_\(.*\)-1_amd64.deb$/\1/p' "$conf/driver.tsv")
 installed=$(dpkg-query -W -f='${db:Status-Status}\n' "${packages[@]}" 2>/dev/null | grep -cx installed || true)
@@ -112,6 +112,35 @@ while IFS=$'\t' read -r sha url path; do
   mv "$dest.$sha.part" "$dest"
   echo "$sha" > "$dest.sha256"
 done < "$conf/models.tsv"
+
+# ── logging and GPU metrics ───────────────────────────────────────────────────────────────
+# journald to Loki: rsyslog forwards everything it sees (journald's syslog stream, the kernel log)
+# to Alloy on obs02, which writes job="syslog" (files/loki/syslog.alloy) — the same action as the
+# hypervisors' drop-in. obs02 has no VM firewall, so nothing inbound is opened here. llama-server's
+# request logs carry URLs and slot activity at the default verbosity, not prompt bodies.
+if ! cmp -s "$conf/rsyslog-forward.conf" /etc/rsyslog.d/90-forward-obs.conf; then
+  install -m 0644 "$conf/rsyslog-forward.conf" /etc/rsyslog.d/90-forward-obs.conf
+  if systemctl is-active -q rsyslog; then
+    systemctl restart rsyslog
+  fi
+fi
+systemctl enable --now rsyslog
+
+# node_exporter's textfile collector, fed by gpu-metrics.timer (nvidia-smi every 30s). The ARGS
+# line is what the bootc VMs get from Ansible (roles/node_exporter); Debian's default file has none.
+install -d /var/lib/prometheus/node-exporter
+node_default=/etc/default/prometheus-node-exporter
+node_args='ARGS="--collector.processes --collector.textfile.directory=/var/lib/prometheus/node-exporter"'
+if [ "$(cat "$node_default" 2>/dev/null)" != "$node_args" ]; then
+  printf '%s\n' "$node_args" > "$node_default"
+  systemctl restart prometheus-node-exporter
+fi
+# A timer without cards would only log nvidia-smi failures.
+if [ "$GPU_COUNT" -gt 0 ]; then
+  systemctl enable --now gpu-metrics.timer
+else
+  systemctl disable --now gpu-metrics.timer
+fi
 
 # ── service ──────────────────────────────────────────────────────────────────────────────────
 # Without its cards (cutover) the VM only prepares: the models belong on the GPUs, not in RAM.

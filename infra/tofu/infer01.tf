@@ -96,12 +96,16 @@ locals {
         { path = "/etc/systemd/system/srv-models.mount", content = file("${local.infer01_files}/srv-models.mount") },
         { path = "/etc/systemd/system/infer01-setup.service", content = file("${local.infer01_files}/infer01-setup.service") },
         { path = "/etc/systemd/system/llama-server.service", content = templatefile("${local.infer01_files}/llama-server.service.tftpl", { gpu_count = length(var.infer01.gpus), port = local.infer01_port }) },
+        { path = "/etc/systemd/system/gpu-metrics.service", content = file("${local.infer01_files}/gpu-metrics.service") },
+        { path = "/etc/systemd/system/gpu-metrics.timer", content = file("${local.infer01_files}/gpu-metrics.timer") },
+        { path = "/etc/infer01/rsyslog-forward.conf", content = templatefile("${local.infer01_files}/rsyslog-forward.conf.tftpl", { syslog_target = "obs02.${var.zone}" }) },
         { path = "/etc/infer01/setup.env", content = "LLAMA_COMMIT=${local.infer01_llama_commit}\nGPU_COUNT=${length(var.infer01.gpus)}\n" },
         { path = "/etc/infer01/models.ini", content = templatefile("${local.infer01_files}/models.ini.tftpl", { models = local.infer01_models }) },
         { path = "/etc/infer01/models.tsv", content = join("", [for f in flatten(values(local.infer01_models)[*].files) : "${f.sha256}\t${f.url}\t${f.path}\n"]) },
         { path = "/etc/infer01/setup.sh", content = file("${local.infer01_files}/setup.sh"), mode = "0755" },
         { path = "/etc/infer01/build-llama.sh", content = file("${local.infer01_files}/build-llama.sh"), mode = "0755" },
         { path = "/etc/infer01/check-gpus", content = file("${local.infer01_files}/check-gpus"), mode = "0755" },
+        { path = "/etc/infer01/gpu-metrics.sh", content = file("${local.infer01_files}/gpu-metrics.sh"), mode = "0755" },
       ],
       [for p in fileset("${local.infer01_files}/patches", "*.patch") : { path = "/etc/infer01/patches/${p}", content = file("${local.infer01_files}/patches/${p}") }],
       # The per-person accounts (user_keys): the bootc VMs' script, referenced from the module's
@@ -271,10 +275,14 @@ module "infer01_firewall" {
   scrape_source       = module.obs01.ip
   tailnet_ssh_sources = local.tailnet_ssh_from
 
+  # Appended last: PVE rules are positional (modules/vm_firewall).
   rules = [
     { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.mcpgw.ip, comment = "llama-server from the MCP gateway" },
     { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.coder.ip, comment = "llama-server from the Coder server (Coder Agents)" },
     { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.proxy["proxy01"].ip, comment = "llama-server's web UI from the reverse proxy (ai.<zone>)" },
+    # llama-server serves /metrics on its API port; obs01 gets the whole unauthenticated API too
+    # (the same trust level as mcpgw and Coder).
+    { type = "in", action = "ACCEPT", proto = "tcp", dport = tostring(local.infer01_port), source = module.obs01.ip, comment = "llama-server's /metrics from Prometheus" },
   ]
 
   depends_on = [terraform_data.infer01_push]

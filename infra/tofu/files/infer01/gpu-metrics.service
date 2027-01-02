@@ -1,0 +1,11 @@
+# Written by Tofu (tofu/infer01.tf). Runs from gpu-metrics.timer; see files/infer01/gpu-metrics.sh.
+[Unit]
+Description=GPU metrics into node_exporter's textfile collector
+After=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+ExecStart=/etc/infer01/gpu-metrics.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes

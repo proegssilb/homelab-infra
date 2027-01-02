@@ -1,0 +1,21 @@
+# Written by Tofu (tofu/infer01.tf), installed by files/infer01/setup.sh to
+# /etc/rsyslog.d/90-forward-obs.conf — do not edit by hand.
+#
+# Forward every message rsyslog receives (Debian's default inputs: journald's syslog
+# stream and the kernel log) to Alloy on obs02, which writes them to Loki as
+# job="syslog" (files/loki/syslog.alloy). The same action as the hypervisors' drop-in
+# (Ansible, roles/hypervisor_observability): RFC 5424 over TCP, octet-counted. Local
+# files written by Debian's default rules are left as they are.
+
+action(type="omfwd"
+       target="${syslog_target}"
+       port="1514"
+       protocol="tcp"
+       TCP_Framing="octet-counted"
+       template="RSYSLOG_SyslogProtocol23Format"
+       # Disk-assisted queue: keep messages while obs02 is down, retry forever.
+       queue.type="LinkedList"
+       queue.filename="fwd-obs"
+       queue.maxDiskSpace="200m"
+       queue.saveOnShutdown="on"
+       action.resumeRetryCount="-1")

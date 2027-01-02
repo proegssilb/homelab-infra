@@ -1,0 +1,12 @@
+# Written by Tofu (tofu/infer01.tf). 30s: obs01 scrapes node_exporter every 60s, so the sample
+# stays fresh. Enabled only with cards attached (setup.sh).
+[Unit]
+Description=Refresh GPU metrics for node_exporter every 30s
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -90,6 +90,11 @@ the one uptime-sensitive VM, so nothing disruptive happens on a timer.
   `infer01.gpus`: Tofu's token may use mappings but not change them. After swapping a card, fix its mapping;
   the VM is pinned to the node that has them (no HA, no migration). UEFI, Secure Boot off.
 - The models disk (`/srv/models`) is local to the node and out of vzdump: models download again.
+- **Observability**: obs01 scrapes llama-server's `/metrics` on :8090 (job `infer01`: tokens, KV-cache,
+  queue depth per model; that port is opened to obs01 only for the scrape). journald ships to Loki as
+  `job="syslog"` via rsyslog → obs02:1514, the same path as the hypervisors (request logs carry URLs
+  and slot activity, not prompt bodies). GPU use rides node_exporter's textfile collector, refreshed by
+  `gpu-metrics.timer` from an `nvidia-smi` query.
 - `scripts/reinstall-os.py` is for bootc VMs: its default install disk is the wrong one here.
 
 ### Retiring the old ollama VM (one-time; delete this section once it's gone)

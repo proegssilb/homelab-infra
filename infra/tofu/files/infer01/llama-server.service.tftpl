@@ -1,6 +1,7 @@
 # Written by Tofu (tofu/infer01.tf). llama.cpp's own server as a router: one port, each request goes
 # to the model it names, loaded from /etc/infer01/models.ini on demand. No API key: the VM firewall
-# admits only the MCP gateway, the Coder server and proxy01 (the web UI, behind Authentik).
+# admits only the MCP gateway, the Coder server, proxy01 (the web UI, behind Authentik) and obs01,
+# which scrapes /metrics on this same port.
 [Unit]
 Description=llama.cpp server
 Wants=network-online.target

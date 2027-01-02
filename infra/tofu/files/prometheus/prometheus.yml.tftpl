@@ -87,6 +87,20 @@ scrape_configs:
         target_label: instance
         replacement: '$1'
 
+  # llama-server's own metrics (tokens, KV-cache, queue depth per model). It serves
+  # /metrics on its API port; that port is opened to obs01 in tofu/infer01.tf.
+  # Empty while infer01.enabled is false.
+  - job_name: infer01
+    static_configs:
+%{ for t in infer01_targets ~}
+      - targets: ['${t}']
+%{ endfor ~}
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^.:]+)[.:].*'
+        target_label: instance
+        replacement: '$1'
+
   - job_name: unpoller
     static_configs:
       - targets: ['localhost:9130']
