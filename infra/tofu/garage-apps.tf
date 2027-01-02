@@ -5,7 +5,7 @@
 # reassigned to it (a rename on the storage, not a copy).
 
 locals {
-  garage_image    = "docker.io/dxflrs/garage:v2.5.0"
+  garage_image    = "docker.io/dxflrs/garage:v2.6.0"
   garage_data_dir = "/var/lib/garage"
   garage_uid      = 3900
 }

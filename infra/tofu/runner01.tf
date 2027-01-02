@@ -16,7 +16,7 @@ locals {
   # images carry what GitHub's hosted runner has that workflows lean on (docker CLI + buildx,
   # node for JS actions, python3, git). Pinned to a dated tag + digest, at least 14 days old
   # like every other dependency; the floating act-24.04 tag is rebuilt weekly.
-  runner_job_image = "ghcr.io/catthehacker/ubuntu:act-24.04-20260815@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf"
+  runner_job_image = "ghcr.io/catthehacker/ubuntu:act-24.04-20270101@sha256:bc929a97cd5219633c42c42e2ae659b6c9950941c66f6c36ec5c7a76165ed217"
   runner_binfmt    = "docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
 
   # One entry; the key is the VM's name. Concurrent jobs: each is a cargo or image build, and

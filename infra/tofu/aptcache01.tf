@@ -12,7 +12,7 @@ locals {
   # Image built by .forgejo/workflows/app-images.yml from images/apps/apt-cacher-ng.
   # Bumped deliberately (the weekly rebuild picks up Debian security updates).
   acng_image = "${local.registry}/minifig/apt-cacher-ng:072ce9fe4300@sha256:7216785956c0f0cfcbbfca525edd3559796d5f3aa2b2076f7f8ee4029c7ae887"
-  zot_image  = "ghcr.io/project-zot/zot-linux-amd64:v2.1.23"
+  zot_image  = "ghcr.io/project-zot/zot-linux-amd64:v2.1.24"
 
   acng_cache_dir = "/var/lib/aptcache"
   zot_data_dir   = "/var/lib/zot"

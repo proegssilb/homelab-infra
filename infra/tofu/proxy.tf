@@ -20,7 +20,7 @@ locals {
 
   proxy_images = {
     nginx   = "docker.io/library/nginx:1.30.8"
-    certbot = "docker.io/certbot/dns-cloudflare:v5.10.0"
+    certbot = "docker.io/certbot/dns-cloudflare:v5.12.1"
   }
   proxy_files = "${path.module}/files/proxy"
 

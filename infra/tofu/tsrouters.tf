@@ -6,7 +6,7 @@
 # it's still valid before rebuilding one).
 
 locals {
-  tailscale_image = "docker.io/tailscale/tailscale:v1.102.3" # same version as the LXCs ran
+  tailscale_image = "docker.io/tailscale/tailscale:v1.106.6" # same version as the LXCs ran
   tsrouters = {
     tsrouter01 = { vmid = 201, update_window = "*-*-* 08:20" }
     tsrouter02 = { vmid = 202, update_window = "*-*-* 08:00" }

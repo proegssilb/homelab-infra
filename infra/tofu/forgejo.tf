@@ -15,7 +15,7 @@ locals {
   # systemctl start homelab-pg-dump@forgejo-db). Postgres stays on 16 until a planned
   # dump/restore upgrade.
   forgejo_image    = "codeberg.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
-  forgejo_db_image = "docker.io/library/postgres:16.16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663"
+  forgejo_db_image = "docker.io/library/postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 }
 
 module "forgejo" {
