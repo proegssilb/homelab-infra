@@ -17,7 +17,7 @@ locals {
   mcpgw_data_dir = "/var/lib/agentgateway"
   mcpgw_logs_dir = "/var/lib/agentgateway_logs"
   mcpgw_files    = "${path.module}/files/mcpgw"
-  mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+  mcpgw_image    = "cr.agentgateway.dev/agentgateway:v1.9.0@sha256:0901adf21d6f3826ecefb63724e1501704815eb7e60fd09e9382200624f10673"
 
   mcpgw_config = {
     mcp_port      = 3000

@@ -4,7 +4,7 @@
 # then imported here.
 
 locals {
-  grafana_image    = "docker.io/grafana/grafana:13.0.1" # same version as the Debian package
+  grafana_image    = "docker.io/grafana/grafana:13.4.0" # same version as the Debian package
   grafana_data_dir = "/var/lib/grafana"
   grafana_files    = "${path.module}/files/grafana"
   # Fetched from grafana.com on the push (pinned revisions), as the Ansible role did. A

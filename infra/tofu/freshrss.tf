@@ -9,7 +9,7 @@
 # reconfigure.php, so config.php follows this file rather than the first install.
 
 locals {
-  freshrss_image    = "docker.io/freshrss/freshrss:1.30.4"
+  freshrss_image    = "docker.io/freshrss/freshrss:1.31.0"
   freshrss_data_dir = "/var/lib/freshrss"
   freshrss_files    = "${path.module}/files/freshrss"
   freshrss_db_host  = "pg01.${var.zone}"

@@ -17,8 +17,8 @@ locals {
   ha_files    = "${path.module}/files/homeassistant"
   ha_images = {
     homeassistant = "ghcr.io/home-assistant/home-assistant:2026.11.0"
-    zigbee2mqtt   = "ghcr.io/koenkk/zigbee2mqtt:2.14.3"
-    mosquitto     = "docker.io/library/eclipse-mosquitto:2.1.2-alpine"
+    zigbee2mqtt   = "ghcr.io/koenkk/zigbee2mqtt:2.15.0"
+    mosquitto     = "docker.io/library/eclipse-mosquitto:2.1.4-alpine"
     # Built by .forgejo/workflows/app-images.yml from images/apps/unbound (Debian's unbound).
     unbound = "${local.registry}/minifig/unbound:c9cdb32b0516@sha256:ff7bf1e0e6a56ffc027ce77c1ce9e2fae995aab540894a9795ecfa72791a225b"
   }

@@ -8,7 +8,7 @@
 # description, icon, href_path, monitor_path and add a widget.
 
 locals {
-  homepage_image = "ghcr.io/gethomepage/homepage:v2.7.0"
+  homepage_image = "ghcr.io/gethomepage/homepage:v2.11.1"
   homepage_files = "${path.module}/files/homepage"
 
   homepage_groups = [

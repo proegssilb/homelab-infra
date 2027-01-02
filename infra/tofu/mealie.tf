@@ -4,7 +4,7 @@
 # the PUID/PGID the image runs as). The OS disk stays 40G (Proxmox never shrinks).
 
 locals {
-  mealie_image    = "ghcr.io/mealie-recipes/mealie:v3.30.0"
+  mealie_image    = "ghcr.io/mealie-recipes/mealie:v3.33.0"
   mealie_data_dir = "/var/lib/mealie"
   mealie_files    = "${path.module}/files/mealie"
 }

@@ -5,7 +5,7 @@
 # index, WAL), fresh bootc OS disk (scripts/reinstall-os.py --migrate), then imported.
 
 locals {
-  loki_image     = "docker.io/grafana/loki:3.7.2" # same version as the Debian package
+  loki_image     = "docker.io/grafana/loki:3.7.11" # same version as the Debian package
   loki_data_dir  = "/var/lib/loki"
   loki_retention = "720h"
   loki_files     = "${path.module}/files/loki"

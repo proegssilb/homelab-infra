@@ -19,7 +19,7 @@ locals {
     "nextcloud-app"       = "docker.io/library/nextcloud:35.0.3-apache"
     "nextcloud-db"        = "docker.io/library/postgres:17.12"
     "nextcloud-redis"     = "docker.io/valkey/valkey:9.2.1"
-    "nextcloud-collabora" = "docker.io/collabora/code:26.04.6.2.1"
+    "nextcloud-collabora" = "docker.io/collabora/code:26.04.7.1.1"
   }
   nextcloud_template_vars = {
     state_dir   = local.nextcloud_state_dir

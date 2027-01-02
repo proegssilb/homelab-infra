@@ -6,8 +6,8 @@
 
 locals {
   searxng_images = {
-    searxng = "docker.io/searxng/searxng:2026.11.6-ac11e14c5"
-    redis   = "docker.io/library/redis:8.10.3-alpine"
+    searxng = "docker.io/searxng/searxng:2026.12.18-d370bd309"
+    redis   = "docker.io/library/redis:8.12.2-alpine"
   }
   searxng_files = "${path.module}/files/searxng"
 }

@@ -9,9 +9,9 @@ locals {
   prom_data_dir = "/var/lib/prometheus"
   # Same versions as the binaries the Ansible roles installed.
   prom_images = {
-    prometheus   = "quay.io/prometheus/prometheus:v3.16.0"
-    alertmanager = "quay.io/prometheus/alertmanager:v0.34.2"
-    blackbox     = "quay.io/prometheus/blackbox-exporter:v0.29.1"
+    prometheus   = "quay.io/prometheus/prometheus:v3.17.0"
+    alertmanager = "quay.io/prometheus/alertmanager:v0.35.1"
+    blackbox     = "quay.io/prometheus/blackbox-exporter:v0.30.0"
     snmp         = "quay.io/prometheus/snmp-exporter:v0.31.0"
     graphite     = "quay.io/prometheus/graphite-exporter:v0.17.0"
     unpoller     = "ghcr.io/unpoller/unpoller:v2.39.0"

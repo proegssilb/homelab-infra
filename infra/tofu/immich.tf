@@ -13,8 +13,8 @@ locals {
   immich_files    = "${path.module}/files/immich"
   # Quadlet name => image.
   immich_images = {
-    "immich-server"           = "ghcr.io/immich-app/immich-server:v3.4.2"
-    "immich-machine-learning" = "ghcr.io/immich-app/immich-machine-learning:v3.4.2"
+    "immich-server"           = "ghcr.io/immich-app/immich-server:v3.4.3"
+    "immich-machine-learning" = "ghcr.io/immich-app/immich-machine-learning:v3.4.3"
     "immich-redis"            = "docker.io/valkey/valkey:9.2.1"
     # pgvector 0.8.0, as pg01 had when the database moved; DB_VECTOR_EXTENSION keeps Immich on it.
     "immich-database" = "ghcr.io/immich-app/postgres:17-vectorchord0.4.3-pgvector0.8.0@sha256:51f6abbfc720dde5cad9a39133d1c5247da8f073a449004da781c07b2cd9ee9c"

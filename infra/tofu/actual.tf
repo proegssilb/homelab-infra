@@ -5,7 +5,7 @@
 # that subdirectory. The image runs as root; the files are root's.
 
 locals {
-  actual_image    = "docker.io/actualbudget/actual-server:26.11.0"
+  actual_image    = "docker.io/actualbudget/actual-server:26.12.0"
   actual_data_dir = "/var/lib/actual"
   actual_files    = "${path.module}/files/actual"
 }
